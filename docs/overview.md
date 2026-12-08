@@ -1,0 +1,44 @@
+# Rowt server: overview
+
+**What it is.** Local's short-link and deep-link server. It is a modified copy of the open-source
+[Rowt](https://github.com/Rowt-Deeplinks/create-rowt-server) server (NestJS and PostgreSQL), run by
+Local on its own host. In Local it answers at `r-api.the-local.one`.
+
+**What it does.** A link like `https://r-api.the-local.one/m?k=<key>&e=<address>` is a Rowt link.
+When someone opens it:
+
+- **If the Local app is installed,** the phone opens the app straight away (iOS Universal Links and
+  Android App Links). The app reads the link itself. Rowt's part here is to publish the two files
+  the phones check first, `/.well-known/apple-app-site-association` and
+  `/.well-known/assetlinks.json`, which say which apps may open which paths.
+- **If the app is not installed** (or the link is opened on a computer), the browser reaches Rowt.
+  Rowt records the visit, fills the link's template with the values from the address
+  (`k`, `e`, ...), and sends the person on: to the Play Store or App Store on a phone, or to the
+  link's web address on a computer.
+
+**Who uses it.**
+
+| Who | How |
+|---|---|
+| Customers | Scan a merchant's QR code or tap a shared link; land in the customer app on that merchant, or in the store to install it. Invitation links work the same way |
+| The customer app (`local-app`) | Is opened by these links. It handles the paths `/m` (store app), `/dev-m` (test app) and `/expo-m` (development app) |
+| Couriers and the courier app (`local-navigator-app`) | A fleet invites a courier with a link on `/nav-r` (`/nav-dev-r`, `/nav-expo-r` for test builds) carrying the fleet's address |
+| Merchant Hub (`G1.Merchant.Hub`) | Its `/app-link` page (behind each merchant's QR code) redirects to the Rowt merchant link with that merchant's key and address |
+| DSP (`G1.Dsp`) | Builds courier invitation links on the `/nav-r` link |
+| Staff | Manage projects, links and the `.well-known` files in the dashboard, [`rowt-ui`](https://github.com/Generation-One/rowt-ui) |
+
+**What breaks if it stops.** Merchant QR codes and shared links stop working for anyone without the
+app, and new installs lose the link that brought them. Phones that cache the `.well-known` files
+keep opening the app for a while, but new installs and updates cannot verify the domain, so the
+links stop opening the app too.
+
+**Where it runs.** One instance, with its own PostgreSQL, deployed by Local's deployment tool
+(Radiate, in `G1.Radiate`) on one of Local's servers, behind Traefik. Radiate builds the Docker image
+from this repo's `main` branch. There is no other environment: development and test builds of the
+apps use the same server, with their own paths.
+
+**State.** Live and in use. Local runs it in single-tenant mode (one admin account). The
+multi-tenant and Stripe subscription parts of upstream Rowt are still in the code but unused.
+
+**Where to go next.** [technical.md](technical.md) for how it is built, configured, run and
+deployed; [../AGENTS.md](../AGENTS.md) for the rules when changing it.

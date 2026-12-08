@@ -1,0 +1,232 @@
+# Rowt server: technical guide
+
+The commands below were run on 8 December 2026 against `main` at `e254808`, on Linux (Ubuntu, Node
+22.23, Docker 28) and on Ubuntu under WSL2 (Node 20.20). What was not run is marked **not run**.
+
+## Stack
+
+NestJS 11 on Express, TypeScript 5.7, TypeORM 0.3 with PostgreSQL (`pg`); SQLite is supported by
+the code but its driver is not installed. Passport (local and JWT) for the admin sign-in, `bcrypt`
+for passwords, `@nestjs/throttler` for rate limits, `@nestjs/schedule` for the nightly clean-up.
+Jest and `ts-jest` for tests. The package is still called `temp-rowt` (version 1.2.1).
+
+It started as the upstream Rowt server ([Rowt-Deeplinks/create-rowt-server](https://github.com/Rowt-Deeplinks/create-rowt-server));
+this repo is a copy, not a GitHub fork. Local added: parameterised links, custom short codes, link
+edit and delete with the project's API key, a store-redirect flow for phones, `.well-known` files
+served from the database, Docker and Traefik files.
+
+## Layout
+
+| Path | What is there |
+|---|---|
+| `src/main.ts` | Starts Nest on `PORT` (default 8080; Docker sets 3000), CORS open to any origin |
+| `src/app.module.ts` | Wires everything: config from `.env`, TypeORM, a global rate limit, a global JWT guard (opt out with `@Public()`), `/static` files from `public/` |
+| `src/rowtconfig.ts` | Fixed settings in code: tenant mode, clean-up schedule and ages, rate limit, token lifetimes, password rules |
+| `src/app/` | The public routes: `GET /:shortCode` (follow a link), `/.well-known/:filename`, `/health`, `/`, `/error` |
+| `src/links/` | Links and their visits ("interactions"): create, list, edit, delete |
+| `src/projects/` | Projects: one per app or site, holding the API key, store ids and fallback address |
+| `src/auth/` | Sign-in (`/auth/login`), refresh, logout, JWT and token blacklist |
+| `src/users/` | User accounts (used in multi-tenant mode; single-tenant has one admin) |
+| `src/well-known/` | `.well-known` files kept in the database, managed by `/well-known/*` |
+| `src/cleanup/`, `src/tokenCleanup/` | The nightly clean-up job and a manual trigger |
+| `src/database/` | TypeORM settings (`DatabaseFactoryConfig.ts`), a migration data source, the `generate_uid` SQL function |
+| `src/utils/` | Parameter substitution, user-agent and country parsing, HTML page loader, password rules |
+| `src/pages/` | HTML pages served as-is (help, error, 404); copied into `dist/pages` by the build |
+| `public/` | Favicons, served under `/static` |
+| `init-db.sql` | Run by the Postgres container in `docker-compose.yml` on first start (extensions, helper functions) |
+| `Dockerfile`, `docker-compose*.yml`, `deploy.*`, `start.*`, `validate-deployment.sh`, `test-standalone.sh` | Container build and the upstream fork's own deployment scripts (see Deploy) |
+| `docs/archive/` | The previous README and root guides, kept word for word; some are out of date |
+
+## How a link works
+
+The data, in PostgreSQL (`src/**/*.entity.ts`, snake_case columns):
+
+| Table | Holds |
+|---|---|
+| `projects` | `id`, `api_key`, `base_url`, `fallback_url`, `appstore_id`, `playstore_id`, `ios_scheme`, `android_scheme`, `user_id`, `name` |
+| `links` | `id` (the short code, up to 12 characters), `project_id`, `url` (the target, may be a template), `title`, `description`, `image_url`, `fallback_url_override`, `is_parameterized`, `lifetime_clicks`, JSON `properties` and `additional_metadata`, `created_at` |
+| `interactions` | one row per visit: `link_id`, `referer`, `country`, `device`, `os`, `browser`, `timestamp` |
+| `well_known_files` | `filename` (unique), `content`, `content_type`, `enabled`, `user_id` |
+| `users`, `refresh_tokens`, `blacklisted_tokens` | accounts and sign-in tokens |
+
+Tables are created by TypeORM's `synchronize` (see Configuration), not by migrations.
+
+**Following a link** (`AppController.getLink`, `src/app/app.controller.ts`): `GET /<code>?a=1&b=2`
+finds the link by its code, logs a visit (in the background), and answers with a small HTML page
+carrying Open Graph tags (title, description, image, for link previews) and a script:
+
+- If the link's `url` is a template (`is_parameterized`), placeholders written `{{name}}` are filled
+  from the query string (`src/utils/parameterSubstitution.ts`). Values over 150 characters or with
+  `< > ' " & \` or control characters are refused, and every placeholder must be given; if
+  substitution fails, the unfilled template is used.
+- **`http(s)` target, on a phone, with a store id on the project:** go straight to the App Store
+  (`appstore_id`) or Play Store (`playstore_id`). If the app is installed, the phone has already
+  opened it before this point (Universal Links / App Links), so the page is only reached without
+  the app.
+- **Custom-scheme target** (`myapp://...`): try the app scheme (`ios_scheme` or `android_scheme`
+  followed by the target without its first character), then after 1 to 2 seconds, if the page is
+  still visible, go to the store, or to the target on a computer.
+- **Anything else** (a computer, no store id): go to the target.
+- Unknown code: a redirect to `/error`.
+
+Local's links today are `http(s)` templates on one project, for example `/m` with target
+`https://the-local.one?k={{k}}&e={{e}}&c={{c}}` and the Play Store id `one.generation.local`
+(seen on the live server, 8 Dec 2026).
+
+**The `.well-known` files** (`GET /.well-known/:filename`, `src/app/app.controller.ts` and
+`src/well-known/`): served from the `well_known_files` table with their stored content type,
+cached for an hour. Live today: `apple-app-site-association` (paths `/m`, `/dev-m`, `/expo-m` for
+the customer app's three builds and `/nav-r`, `/nav-dev-r`, `/nav-expo-r` for the courier app's)
+and `assetlinks.json` (the same apps' Android packages and signing-certificate fingerprints). A
+change to an app's bundle id, signing key or link path needs a matching change here, made in the
+dashboard.
+
+## The API
+
+Called by the dashboard ([rowt-ui](https://github.com/Generation-One/rowt-ui)) and by anything that
+creates links. Most routes are `POST` with a JSON body. Old route-by-route notes are in
+[archive/API_ENDPOINTS.md](archive/API_ENDPOINTS.md) and [archive/WELL_KNOWN_API.md](archive/WELL_KNOWN_API.md).
+
+| Routes | Access |
+|---|---|
+| `GET /`, `/health`, `/error`, `/link`, `/:shortCode`, `/.well-known/:filename` | public |
+| `POST /auth/login` (5 a minute), `/auth/refresh`, `/auth/logout`, `/auth/validate` | public |
+| `POST /link` (create), `PUT /link/:id`, `DELETE /link/:id` | public route; the body must carry the project's `projectId` and `apiKey` |
+| `POST /link/byProjectId`, `/projects/*`, `PUT /projects/:id`, `/well-known/*`, `/users/*`, `/auth/profile`, `/auth/updatepassword`, `POST /cleanup/trigger` | a signed-in user (`Authorization: Bearer <access token>`) |
+| `POST /users/create` | public (meant for multi-tenant sign-up) |
+
+Access tokens last an hour, refresh tokens seven days (`src/rowtconfig.ts`). `POST /link` answers
+with the short URL as plain text (`https://<host>/<code>`; no `https://` when the host is
+`localhost`). Errors from it come back as plain text with status 201, not as an HTTP error.
+
+Rate limits are per client address: 30 requests a minute by default, 10 a minute on
+`GET /:shortCode`, 100 on `/.well-known/*` and `/error`, 5 on `/auth/login`. The app does not set
+Express's `trust proxy`, so behind Traefik the "client address" may be the proxy's.
+
+## Background job
+
+`CleanupScheduler` (`src/cleanup/`) runs at 02:00 every day (server time): it deletes visits older
+than 90 days, and links older than 400 days with no visit in the last 32 days. The ages are fixed in
+`src/rowtconfig.ts`. `POST /cleanup/trigger` runs it by hand (once per 30 minutes). Expired
+blacklisted tokens are also cleared, at random, on about 1 in 100 requests (`JwtAuthGuard`).
+
+## Configuration
+
+Environment variables, or a `.env` file in the folder the server is started from (read by
+`@nestjs/config`; a variable set in the environment wins over the file). `.env.example` is the
+template; never commit a real `.env`.
+
+| Variable | Meaning | If missing |
+|---|---|---|
+| `ROWT_DATABASE_URL` | `postgresql://user:password@host:port/db` | falls back to `localhost:5432`, database `rowt` |
+| `ROWT_DB_TYPE` | `postgres` or `sqlite` | `postgres` |
+| `ROWT_DB_SSL` | `false` turns TLS to Postgres off | **TLS on**: a plain local Postgres then fails to connect |
+| `ROWT_DB_SYNC` | `true` lets TypeORM create and alter tables at start | on anyway unless `NODE_ENV=production` |
+| `ROWT_JWT_SECRET` | signs access and refresh tokens | sign-in fails |
+| `ROWT_TENANT_MODE` | `single-tenant` (Local) or `multi-tenant` | `single-tenant` |
+| `ROWT_ADMIN_EMAIL`, `ROWT_ADMIN_PASSWORD`, `ROWT_ADMIN_UUID` | the one admin in single-tenant mode; the password must have 8 to 50 characters with upper, lower, digit and symbol | no one can sign in |
+| `PORT` | listen port | 8080 |
+| `NODE_ENV` | `production` switches off automatic table sync (unless `ROWT_DB_SYNC=true`) | development behaviour |
+
+The variables `ROWT_FALLBACK_URL`, `ROWT_RATE_LIMIT`, `ROWT_LINK_EXPIRATION_DAYS` and
+`ROWT_LINK_EXTENSION_DAYS` in `.env.example` are **not read by the code**; those settings are fixed
+in `src/rowtconfig.ts`. `DOMAIN`, `TRAEFIK_NETWORK`, `ROWT_PORT` and `ACME_EMAIL` are only used by
+the compose files.
+
+## Install, check and test
+
+Needs Node 20 or later and npm. No private packages.
+
+```sh
+npm ci                 # about 955 packages; 15 s with a warm cache, about 5 min cold
+npm run build          # nest build -> dist/ (about 40 s)
+npx tsc --noEmit       # type check
+npm test               # Jest
+npx eslint "{src,apps,libs,test}/**/*.ts"   # lint without changing files
+```
+
+| Command | Result on 8 Dec 2026 |
+|---|---|
+| `npm ci` | passes (npm reports known vulnerabilities in dependencies) |
+| `npm run build` | passes |
+| `npx tsc --noEmit` | passes |
+| `npm test` | **passes: 7 suites, 71 tests** (about 55 s). Jest warns that a worker did not exit cleanly |
+| lint, as above | **fails: 499 errors, 53 warnings**, mostly Prettier formatting and unsafe-`any` rules |
+
+`npm run lint` runs ESLint **with `--fix`**, so it rewrites files; use the command above to look
+only. The tests cover the link and project controllers, the link repository, custom short codes,
+parameter substitution and the `.well-known` module; the redirect page, sign-in and clean-up have
+no tests. `npm run test:e2e` points at a `test/` folder that does not exist. There is no CI: run the
+checks yourself and say in the pull request what you ran.
+
+## Run it on your own computer
+
+1. Start a PostgreSQL (any 13+; checked with 17):
+   ```sh
+   docker run -d --rm --name rowt-pg -e POSTGRES_USER=rowt -e POSTGRES_PASSWORD=rowtlocal \
+     -e POSTGRES_DB=rowt -p 127.0.0.1:55432:5432 postgres:17-alpine
+   ```
+2. Build and start the server with local-only settings (made-up values; use your own):
+   ```sh
+   npm run build
+   ROWT_DATABASE_URL=postgresql://rowt:rowtlocal@localhost:55432/rowt ROWT_DB_SSL=false \
+   ROWT_DB_SYNC=true ROWT_JWT_SECRET=local-dev-only-0123456789abcdef \
+   ROWT_ADMIN_EMAIL=admin@example.com ROWT_ADMIN_PASSWORD='Local-dev-1!' \
+   ROWT_ADMIN_UUID=00000000-0000-4000-8000-000000000001 PORT=3000 \
+   npm run start:prod
+   ```
+   (or put the same values in a `.env` file and run `npm run start:dev` for watch mode; **not
+   run**).
+3. Check: `curl localhost:3000/health` answers `{"status":"ok",...}`.
+
+Checked on 8 Dec 2026 with exactly these steps: health answered, the admin signed in, a project was
+created with `POST /projects/create` (the body needs `userId` = the `userId` from
+`GET /auth/profile`), a link was created with a custom code and an `http(s)` template, and following
+it gave the filled-in address on a computer and the Play Store on an Android user agent.
+
+To manage links in a browser, run [rowt-ui](https://github.com/Generation-One/rowt-ui) with
+`ROWT_API_ENDPOINT=http://localhost:3000`.
+
+Local's shared local setup ([local-platform](https://github.com/Generation-One/local-platform),
+`./lp`) lists this repo but cannot run it yet.
+
+## Build the image, and deploy
+
+```sh
+docker build --target production -t rowt-server .
+```
+
+Checked: builds (about 370 MB) and runs with the variables above passed as `-e`; `/health`
+answered. The image runs `node dist/main.js` as a non-root user, listens on 3000, and has a Docker
+health check on `/health`. It copies `.env.example` in as `.env`; real values must come from the
+environment, which wins.
+
+**How Local deploys it:** Radiate, Local's deployment tool (`G1.Radiate`, service definition
+`Servers/DockerRowtServer.cs` in the `Pack1` deployments), clones this repo's `main` branch, builds
+the `Dockerfile`, and runs it beside its own `postgres:17-alpine` container behind Traefik on the
+public domain. The admin account comes from Radiate's settings for that service. **Merging to
+`main` is what the next deploy picks up**, so `main` should always be deployable.
+
+The compose files, `deploy.sh`/`deploy.bat`, `start.sh`/`start.bat`, `validate-deployment.sh` and
+`test-standalone.sh` come from the upstream fork's own Docker set-up and are not how Local deploys.
+`docker-compose.yml` expects an external `traefik` network and routes `localhost/rowt`; **not run**.
+
+## Database changes
+
+Tables follow the entities through `synchronize`; there are no migration files.
+`npm run migration:*` points at `src/config/migration-datasource.ts`, which does not exist (the
+data source is `src/database/migrations/migration-datasource.ts`). Adding a column to an entity
+therefore changes the live database on the next start. Renaming or removing one can drop data:
+plan it and say so in the pull request.
+
+## Things to know
+
+- The repo is **public** on GitHub. Keep secrets, real hostnames' credentials and `.env` files out
+  of it.
+- Single-tenant mode keeps the admin's password hash in memory and syncs it into the `users` table
+  at start.
+- The code still contains upstream's multi-tenant and Stripe subscription paths (`stripe`
+  dependency, tier limits in `rowtconfig.ts`); they are switched off (`stripe_integration: false`)
+  and unused by Local.
+- `@neondatabase/serverless` is a dependency but not used.
+- `rowt-server.code-workspace` is an editor file.
