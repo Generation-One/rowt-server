@@ -1,5 +1,8 @@
 # CLAUDE.md — Rowt Server
 
+**Read [AGENTS.md](AGENTS.md) first.** It holds the rules and commands for this repo; this file only
+adds the optional project-memory step below.
+
 ## Project Memory
 
 If you have the `save_project_memory` MCP tool available, save a summary at the end of every coding session.
