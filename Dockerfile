@@ -1,6 +1,6 @@
 # Multi-stage build for production-ready Rowt server
 # Stage 1: Build stage
-FROM node:20-alpine AS builder
+FROM node:26-alpine AS builder
 
 # Install build dependencies
 RUN apk add --no-cache python3 make g++
@@ -23,7 +23,7 @@ RUN npm ci
 RUN npm run build
 
 # Stage 2: Production stage
-FROM node:20-alpine AS production
+FROM node:26-alpine AS production
 
 # Create non-root user for security
 RUN addgroup -g 1001 -S nodejs && \
