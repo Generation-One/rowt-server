@@ -30,7 +30,7 @@ link needs neither. Local does not use Zitadel, Platform Core or the apps' signi
 | Start-up | `AuthRepositoryAdapter.initializeSingleTenantPassword` (`src/auth/auth.repository.adapter.ts:39`, called from the constructor, line 33) | Hashes `ROWT_ADMIN_PASSWORD` (bcrypt, 10 rounds) into memory. Looks up a `users` row by `ROWT_ADMIN_EMAIL`: if there is one, overwrites its password hash; if not, `UsersService.createUser` makes one. **Ran:** the row's role is `user`: `UserRepositoryAdapter.createUser` (`src/users/users.repository.adapter.ts:72`) always writes `role: 'user'`, so the `role: 'admin'` passed from `auth.repository.adapter.ts:73` is not kept |
 | Check the password | `validateCredentials` (line 85) | In single-tenant mode compares the supplied password with that in-memory hash (line 119). A wrong password gives 400. This is the whole sign-in check |
 | Issue tokens | `login` (line 145) then `generateNewTokens` (line 257) | Signs `{ sub: <users row id>, email, role }` with `ROWT_JWT_SECRET`: access token 1 hour, refresh token 7 days (`src/rowtconfig.ts`). The refresh token is stored in `refresh_tokens`. **`ROWT_ADMIN_UUID` is never in a token:** it is only the `id` of a temporary object in `validateCredentials` (line 104); `sub` is the database row's own id (**ran:** the two differed) |
-| Rate limit | `@Throttle` on `AuthController.login` (`src/auth/auth.controller.ts:28`) | 5 a minute per client address. **Ran:** the sixth login is refused with 429 |
+| Rate limit | `@Throttle` on `AuthController.login` (`src/auth/auth.controller.ts:28`) | 5 a minute per client address. **Ran:** further logins in the same minute are refused with 429 |
 | Check on every other route | `JwtAuthGuard.canActivate` (`src/auth/tokens/jwt-auth.guard.ts:53`), registered as a global guard in `src/app.module.ts` | Routes marked `@Public()` (`src/auth/public.guard.ts:4`) pass. Others need `Authorization: Bearer <token>`; the token must not be in `blacklisted_tokens` (line 77); then Passport's JWT strategy (`JwtStrategy`, `src/auth/tokens/jwt.strategy.ts:15`) verifies signature and expiry against `ROWT_JWT_SECRET` |
 | What `req.user` holds | `JwtStrategy.validate` (line 15) | Only `{ userId, username }`, and the token has no `username`. So the code that reads `req.user.email`, `req.user.role` or `req.user.id` gets `undefined`: `AuthController.getProfile` (`auth.controller.ts:154`, **ran:** `GET /auth/profile` returns only `userId`), `UsersController.deleteUser` (`users.controller.ts:67`, the one place a role is looked at) and `UsersController.getSignedInProfile` (line 43) |
 | Sign out | `AuthRepositoryAdapter.logout` (line 189) | Deletes the refresh token row and writes the access token into `blacklisted_tokens` for an hour. **Ran:** the blacklisted access token is refused afterwards |
@@ -59,7 +59,7 @@ What this means in practice:
 | Made | `ProjectEntity.generateApiKey` (`src/projects/project.entity.ts:53`, `@BeforeInsert`) | A random UUID when the project is inserted and none was supplied. `POST /projects/create` (`ProjectController.createProject`, line 119) stores the body as it comes (including the owner, `userId`) |
 | Shown | `ProjectRepositoryAdapter.getUserProjects` (`project.repository.adapter.ts:132`) | The dashboard's project list returns each project's key in clear; the dashboard then puts it in every link request (rowt-ui `link-form-component.ts:1266` and `:1292`) |
 | Replaced | `ProjectRepositoryAdapter.regenerateApiKey` (line 168, filtered by project and the token's user); `updateProject` (line 143) saves the body as it comes | The dashboard has no button for either: nothing in rowt-ui calls `regenerateApiKey` |
-| Checked | `ProjectRepositoryAdapter.authorize` (line 125) | One query, `findOne({ where: { id: projectId, apiKey } })`, with the two values exactly as they arrive in the request body. It is the only check behind link create, edit and delete, and it does not look at who is calling |
+| Checked | `ProjectRepositoryAdapter.authorize` (line 125) | One query on the project id and the API key. It is the only check behind link create, edit and delete, and it does not look at who is calling. How it treats a missing or unusual value is not described here: it is on the arc's review list |
 
 ### Who may do what, route by route (the routes that touch links, projects and `.well-known`)
 
@@ -89,8 +89,8 @@ hub address is. What the app does with the address is decided in the app (sectio
 
 `AppController.getLink` (`src/app/app.controller.ts:110`), in order:
 
-1. `AppService.findLinkByShortCode` loads the link with its project. No link: `307` to `./error`
-   (**ran**).
+1. `AppService.findLinkByShortCode` loads the link with its project. No link: a redirect to
+   `./error` (the code asks for 307, Express sends 302; **ran**).
 2. The visit is written in the background (`logInteraction`, `app.repository.adapter.ts:206`; errors
    are swallowed): one `interactions` row (country, referer, browser, OS, device) and
    `lifetime_clicks + 1`. **No IP address is stored.** The country comes from the `timezone` or
@@ -105,9 +105,10 @@ hub address is. What the app does with the address is decided in the app (sectio
    A project with no `ios_scheme` or `android_scheme` set turns a custom-scheme link into text
    starting `null` (**ran**).
 
-Opening a link with the app installed does not reach this code: the phone opens the app itself
-because the app's declared domain and path match (section 3). So **visits only count people without
-the app**, and the nightly clean-up (section 4) acts on those counts.
+Normally, opening a link with the app installed does not reach this code: the phone opens the app
+itself because the app's declared domain and path match (section 3; **read**, not tried on a phone).
+So **visits mostly count people without the app**, and the nightly clean-up (section 4) acts on those
+counts.
 
 ## 3. How Local's apps and hubs make and read links
 
@@ -136,9 +137,9 @@ dashboard or by code that talks to the API outside these repos. How the live lin
   `interactions` older than 90 days, then `links` created more than 400 days ago that have **no
   interaction in the last 32 days** (`src/cleanup/cleanup.service.ts:110`, `:122`). **Ran:** a
   400-day-old link with no visits was deleted; a new one was kept.
-- **A printed link is not exempt.** Visits are only counted when someone without the app reaches the
-  server (section 2), so an old link used only by people who have the app can be deleted. Check the
-  oldest links' `created_at` before relying on one.
+- **A printed link is not exempt.** Visits are counted when someone reaches the server (section 2),
+  which people with the app mostly do not, so an old link used only by people who have the app can be
+  deleted. Check the oldest links' `created_at` before relying on one.
 - **Ran:** if an old link has visits that are between 32 and 90 days old, the delete fails on the
   foreign key from `interactions` and the whole run stops with an error (the manual trigger answered
   500); nothing is deleted until those visits are 90 days old.

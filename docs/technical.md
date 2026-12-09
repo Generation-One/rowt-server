@@ -1,7 +1,13 @@
 # Rowt server: technical guide
 
 The commands below were run on 8 December 2026 against `main` at `e254808`, on Linux (Ubuntu, Node
-22.23, Docker 28) and on Ubuntu under WSL2 (Node 20.20). What was not run is marked **not run**.
+22.23, Docker 28) and on Ubuntu under WSL2 (Node 20.20). On 9 December the tests, type check and build
+were re-run on `2def0fc` (same results) and the server was run locally to trace identity and links
+([data-paths.md](data-paths.md)). What was not run is marked **not run**.
+
+**Read next:** [key-files.md](key-files.md) (about twenty files, grouped by job),
+[data-paths.md](data-paths.md) (who may do what, how apps and hubs make and read links, with the
+function behind each step), and the skills in [../dev-skills/](../dev-skills/).
 
 ## Stack
 
@@ -83,25 +89,31 @@ dashboard.
 
 ## The API
 
-Called by the dashboard ([rowt-ui](https://github.com/Generation-One/rowt-ui)) and by anything that
-creates links. Most routes are `POST` with a JSON body. Old route-by-route notes are in
-[archive/API_ENDPOINTS.md](archive/API_ENDPOINTS.md) and [archive/WELL_KNOWN_API.md](archive/WELL_KNOWN_API.md).
+The OpenAPI-style list is not kept; the routes are in the controllers (`src/**/*.controller.ts`) and
+old route notes are in [archive/API_ENDPOINTS.md](archive/API_ENDPOINTS.md) and
+[archive/WELL_KNOWN_API.md](archive/WELL_KNOWN_API.md). Most routes are `POST` with a JSON body. Who
+may call each route, and which function decides it, is in [data-paths.md](data-paths.md).
 
-| Routes | Access |
-|---|---|
-| `GET /`, `/health`, `/error`, `/link`, `/:shortCode`, `/.well-known/:filename` | public |
-| `POST /auth/login` (5 a minute), `/auth/refresh`, `/auth/logout`, `/auth/validate` | public |
-| `POST /link` (create), `PUT /link/:id`, `DELETE /link/:id` | public route; the body must carry the project's `projectId` and `apiKey` |
-| `POST /link/byProjectId`, `/projects/*`, `PUT /projects/:id`, `/well-known/*`, `/users/*`, `/auth/profile`, `/auth/updatepassword`, `POST /cleanup/trigger` | a signed-in user (`Authorization: Bearer <access token>`) |
-| `POST /users/create` | public (meant for multi-tenant sign-up) |
+| Routes | Access | Called by |
+|---|---|---|
+| `GET /:shortCode` | public | Anyone who opens a link without the app; the phone's own browser after a QR scan |
+| `GET /.well-known/:filename` | public | iOS and Android when they verify an app's link domain; the `apple-app-site-association` and `assetlinks.json` files |
+| `GET /`, `/health`, `/error`, `/link` | public | People; Docker's health check (`/health`) |
+| `POST /auth/login` (5 a minute), `/auth/refresh`, `/auth/logout`, `/auth/validate` | public (they sign you in or out) | rowt-ui, through `rowt-console-sdk` |
+| `POST /link` (create), `PUT /link/:id`, `DELETE /link/:id` | public route; the body carries the project's `projectId` and `apiKey` | rowt-ui (`api-client.ts`, with the project's key), or anyone holding a project's key. No Local backend or app calls it |
+| `POST /link/byProjectId`, `/projects/*`, `PUT /projects/:id`, `/well-known/*`, `/users/*`, `GET /auth/profile`, `POST /auth/updatepassword`, `POST /cleanup/trigger` | a signed-in user (`Authorization: Bearer <access token>`) | rowt-ui |
+| `POST /users/create` | public (meant for multi-tenant sign-up) | nothing in Local |
 
 Access tokens last an hour, refresh tokens seven days (`src/rowtconfig.ts`). `POST /link` answers
 with the short URL as plain text (`https://<host>/<code>`; no `https://` when the host is
 `localhost`). Errors from it come back as plain text with status 201, not as an HTTP error.
 
-Rate limits are per client address: 30 requests a minute by default, 10 a minute on
-`GET /:shortCode`, 100 on `/.well-known/*` and `/error`, 5 on `/auth/login`. The app does not set
-Express's `trust proxy`, so behind Traefik the "client address" may be the proxy's.
+Rate limits are per client address (`ThrottlerGuard`'s default tracker is `req.ip`): 30 requests a
+minute by default, 10 a minute on `GET /:shortCode`, 100 on `/.well-known/*` and `/error`, 5 on
+`/auth/login`. The app does not set Express's `trust proxy` (`src/main.ts`), so `req.ip` is the
+address the connection came from. **Ran:** a different `X-Forwarded-For` on each request did not
+change the count. Behind Traefik that connecting address is Traefik's, so all visitors may share one
+count; this was not checked on the live server.
 
 ## Background job
 
@@ -204,8 +216,13 @@ environment, which wins.
 **How Local deploys it:** Radiate, Local's deployment tool (`G1.Radiate`, service definition
 `Servers/DockerRowtServer.cs` in the `Pack1` deployments), clones this repo's `main` branch, builds
 the `Dockerfile`, and runs it beside its own `postgres:17-alpine` container behind Traefik on the
-public domain. The admin account comes from Radiate's settings for that service. **Merging to
-`main` is what the next deploy picks up**, so `main` should always be deployable.
+public domain. Radiate sets `ROWT_TENANT_MODE=single-tenant`, `ROWT_DB_TYPE=postgres`,
+`ROWT_DB_SSL=false`, `ROWT_DB_SYNC=true` and the admin email, password and id from its settings for
+that service; the container listens on 3000 behind Traefik. **Merging to `main` is what the next
+deploy picks up**, so `main` should always be deployable. Every container Radiate starts gets the
+restart policy `unless-stopped` (`G1.Radiate`, `src/G1.Radiate.Docker/DockerDeploy.cs:109`), so a
+server process that exits is started again by Docker. Nothing here is a release step: a deploy is
+Radiate rebuilding from `main`, and live releases wait for Frank.
 
 The compose files, `deploy.sh`/`deploy.bat`, `start.sh`/`start.bat`, `validate-deployment.sh` and
 `test-standalone.sh` come from the upstream fork's own Docker set-up and are not how Local deploys.
@@ -224,7 +241,11 @@ plan it and say so in the pull request.
 - The repo is **public** on GitHub. Keep secrets, real hostnames' credentials and `.env` files out
   of it.
 - Single-tenant mode keeps the admin's password hash in memory and syncs it into the `users` table
-  at start.
+  at start. **Changing `ROWT_ADMIN_EMAIL` starts a new admin row**, and the dashboard then lists no
+  projects for it (the old ones stay in the database under the old row); the links keep working.
+- An unhandled error outside a request's own `try`/`catch` ends the Node process (Node 20's default).
+  Docker then restarts the container (restart policy above), and requests in flight are lost. The
+  tests do not cover this.
 - The code still contains upstream's multi-tenant and Stripe subscription paths (`stripe`
   dependency, tier limits in `rowtconfig.ts`); they are switched off (`stripe_integration: false`)
   and unused by Local.

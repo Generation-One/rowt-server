@@ -6,7 +6,11 @@ the `.well-known` files that let the Local apps open them. A modified copy of th
 
 - **What it is and who uses it:** [docs/overview.md](docs/overview.md)
 - **Structure, configuration, run, test and deploy:** [docs/technical.md](docs/technical.md)
-- **Working on the code (people and agents):** [AGENTS.md](AGENTS.md)
+- **The twenty files to read first:** [docs/key-files.md](docs/key-files.md)
+- **Who may do what, and how Local's apps and hubs make and read links:**
+  [docs/data-paths.md](docs/data-paths.md)
+- **Working on the code (people and agents):** [AGENTS.md](AGENTS.md) and
+  [dev-skills/](dev-skills/)
 - **The dashboard that manages it:** [rowt-ui](https://github.com/Generation-One/rowt-ui)
 
 Quick check (Node 20+):

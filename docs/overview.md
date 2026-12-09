@@ -27,6 +27,15 @@ When someone opens it:
 | DSP (`G1.Dsp`) | Builds courier invitation links on the `/nav-r` link |
 | Staff | Manage projects, links and the `.well-known` files in the dashboard, [`rowt-ui`](https://github.com/Generation-One/rowt-ui) |
 
+**Who makes links, and who reads them (code, 9 Dec 2026).** Nothing in Local's backend or apps calls
+Rowt's API. The hubs and apps only build or read addresses on `r-api.the-local.one`:
+Merchant Hub's `/app-link` answers `302` to `https://r-api.the-local.one/m?k=<seller key>&e=<hub
+address>`; a DSP's discovery record carries `https://r-api.the-local.one/nav-r?e=<fleet address>`;
+the customer app builds `/m` (`/dev-m`, `/expo-m`) links for merchants and invitations and parses
+them when opened; the courier app parses `/nav-r` links. The links themselves, and the `.well-known`
+files, are made by staff in the dashboard. Step by step, with the function behind each:
+[data-paths.md](data-paths.md).
+
 **What breaks if it stops.** Merchant QR codes and shared links stop working for anyone without the
 app, and new installs lose the link that brought them. Phones that cache the `.well-known` files
 keep opening the app for a while, but new installs and updates cannot verify the domain, so the
@@ -47,4 +56,7 @@ journey where a customer finds a merchant through its QR code or link
 built and deployed ([journey 9](https://github.com/Generation-One/local-platform/blob/main/docs/system/journeys/09-build-release-deploy.md)).
 
 **Where to go next.** [technical.md](technical.md) for how it is built, configured, run and
-deployed; [../AGENTS.md](../AGENTS.md) for the rules when changing it.
+deployed; [key-files.md](key-files.md) for the twenty files to read first;
+[data-paths.md](data-paths.md) for who may do what and how links are made and read;
+[../AGENTS.md](../AGENTS.md) for the rules when changing it; [../dev-skills/](../dev-skills/) for
+what we have learned working in it.
