@@ -1,8 +1,8 @@
 # Key files: read these first
 
 About twenty files that explain how rowt-server works, grouped by what they do, one line each on why
-they matter. Paths are from the repo root. The server is about 70 source files; the rest are DTOs,
-ports and adapters that these files use. A few files in other repos complete the picture (last
+they matter. Paths are from the repo root. The server is 85 source files (without tests); the rest
+are DTOs, ports and adapters that these files use. A few files in other repos complete the picture (last
 section).
 
 ## Start-up and configuration
@@ -37,8 +37,10 @@ section).
 10. `src/auth/auth.repository.adapter.ts`: the admin account (single-tenant): password hashed at
     start, `validateCredentials`, `login`, token making (`generateNewTokens`), `logout`.
 11. `src/projects/project.repository.adapter.ts`: `authorize` (project id and API key: the check
-    behind link create, edit and delete), `regenerateApiKey` and `editProject` (these two filter by
-    the signed-in user).
+    behind link create, edit and delete); `updateProject` (`POST /projects/update`, what the
+    dashboard's Edit Project calls, with no further check); `regenerateApiKey` and `editProject`
+    (`POST /projects/generateApiKey` and `PUT /projects/:id`; they filter by the signed-in user, and
+    nothing in rowt-ui calls them).
 12. `src/links/link.controller.ts`: link create, list, edit and delete; the three public routes
     that call `authorize` themselves.
 
@@ -86,5 +88,7 @@ section).
   the link).
 - `local-navigator-app`: `app.config.ts` and
   `src/domains/ui/components/DeepLinkListener.tsx` (the courier side).
+- `merchant-operator`: `src/domains/sellers/ui/EditSeller/TabsContent/ShareContent.tsx` (draws the
+  QR code from `deepLinkUri`).
 - `rowt-ui`: the dashboard that edits all of the above data
   ([repo](https://github.com/Generation-One/rowt-ui)).

@@ -58,8 +58,8 @@ What this means in practice:
 |---|---|---|
 | Made | `ProjectEntity.generateApiKey` (`src/projects/project.entity.ts:53`, `@BeforeInsert`) | A random UUID when the project is inserted and none was supplied. `POST /projects/create` (`ProjectController.createProject`, line 119) stores the body as it comes (including the owner, `userId`) |
 | Shown | `ProjectRepositoryAdapter.getUserProjects` (`project.repository.adapter.ts:132`) | The dashboard's project list returns each project's key in clear; the dashboard then puts it in every link request (rowt-ui `link-form-component.ts:1266` and `:1292`) |
-| Replaced | `ProjectRepositoryAdapter.regenerateApiKey` (line 168, filtered by project and the token's user); `updateProject` (line 143) saves the body as it comes | The dashboard has no button for either: nothing in rowt-ui calls `regenerateApiKey` |
-| Checked | `ProjectRepositoryAdapter.authorize` (line 125) | One query on the project id and the API key. It is the only check behind link create, edit and delete, and it does not look at who is calling. How it treats a missing or unusual value is not described here: it is on the arc's review list |
+| Replaced | `ProjectRepositoryAdapter.regenerateApiKey` (line 168, filtered by project and the token's user); `updateProject` (line 143, `POST /projects/update`) saves the body as it comes | Nothing in rowt-ui calls `regenerateApiKey`, so no dashboard action replaces a key. Edit Project does call `updateProject` (`project-manager.ts:524`), with the changed name, addresses, store ids and schemes and no key |
+| Checked | `ProjectRepositoryAdapter.authorize` (line 125) | One query on the project id and the API key. It is the only check behind link create, edit and delete, and it does not look at who is calling |
 
 ### Who may do what, route by route (the routes that touch links, projects and `.well-known`)
 
@@ -80,10 +80,10 @@ A dash means the code does no further check.
 Single-tenant mode has one real user.
 
 **Making a link that works in Local needs no access to Rowt at all.** `https://r-api.the-local.one/m`
-is a public address; the `k` and `e` in it are filled in from whatever the person puts in the address
-(`substituteParameters`, `src/utils/parameterSubstitution.ts:96`: 150 characters at most, a short
-list of refused characters, every placeholder present). Rowt does not know what a merchant key or a
-hub address is. What the app does with the address is decided in the app (section 3).
+is a public address; the `k`, `e` and `c` in it are filled in from whatever the person puts in the
+address (`substituteParameters`, `src/utils/parameterSubstitution.ts:96`: 150 characters at most, a
+short list of refused characters, every placeholder present). Rowt does not know what a merchant key
+or a hub address is. What the app does with the address is decided in the app (section 3).
 
 ## 2. Following a link (what the server does)
 
@@ -98,7 +98,10 @@ hub address is. What the app does with the address is decided in the app (sectio
 3. `AppService.openAppOnUserDevice` fills `{{name}}` from the query (`app.service.ts:29`). If the
    link is a template and substitution fails, or the query is empty, the page still gets the
    **unfilled** template (**ran:** `{{k}}` appeared literally in the page when `/m` was opened with
-   no query).
+   no query). Substitution fails when any placeholder is missing. The `/m` template has `k`, `e`
+   and `c`; the hub's links carry `k` and `e` and the app's invitations `c` and `k`, so on a computer
+   each reaches the unfilled target (**ran**, the function called with that template: "Missing
+   required parameters"; the live template was not checked).
 4. Store or target (`app.controller.ts:166` to `:205`): an `http(s)` target on a phone whose project
    has the store id goes straight to the App Store or Play Store (**ran** for an iPhone and an
    Android user agent); anything else tries the app scheme, then falls back after 1 to 2 seconds.
@@ -114,9 +117,9 @@ counts.
 
 | Where | Function | What it does |
 |---|---|---|
-| Merchant Hub, the merchant's QR code | `AppLinkController.Index` (`G1.Merchant.Hub.Web/Controllers/Web/AppLinkController.cs`, route `app-link`, `[AllowAnonymous]`) | Takes the hub's own default seller key (`ISellerRepository.GetDefaultPublicKey`), asks `DeepLinkService.GetLink`, and answers `302` to the result. **Read** |
+| Merchant Hub, the `/app-link` page | `AppLinkController.Index` (`G1.Merchant.Hub.Web/Controllers/Web/AppLinkController.cs`, route `app-link`, `[AllowAnonymous]`) | Takes the hub's own default seller key (`ISellerRepository.GetDefaultPublicKey`), asks `DeepLinkService.GetLink`, and answers `302` to the result. No code read here puts `/app-link` in a QR code (next row), and merchant-operator's generated client method `getAppLink` has no caller; what the printed QR codes encode is not recorded in any repo. **Read** |
 | Merchant Hub, building the link | `DeepLinkService.CreateLink` (`Services/DeepLinkService.cs`) | Starts from `AppStoreConfig.MerchantRelayUrl` (`G1.Platform.Core`, `AppStoreConfig.cs:16`, default `https://r-api.the-local.one/m`; configuration section `AppStore`) and sets `k` = the seller's public key and `e` = the hub's own address without the scheme. The address is worked out from the request: `GetBaseUrlWithoutSuffix("app-link")` (`G1.Platform.Core`, `HttpRequestUrlHelper.cs`) reads `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port` and `X-Forwarded-Prefix`, falling back to the request's own host. **Cached:** `GetLink` is `_cache.GetOrAdd(merchantKey, CreateLink)` (line 18) in a singleton, so the first request's address is what every later caller gets until the hub process restarts. **Read** |
-| Merchant Hub, the link in the merchant's screens | The four `CompositeView*Endpoint.cs` endpoints under `Controllers/Sellers/Views/` | Put the same link in `deepLinkUri` of the seller view (the by-key one is `AllowAnonymous`). merchant-operator draws its QR code from that field (`src/domains/sellers/ui/EditSeller/TabsContent/ShareContent.tsx:30`, `:154`). **Read** |
+| Merchant Hub, the link in the merchant's screens | The four `CompositeView*Endpoint.cs` endpoints under `Controllers/Sellers/Views/` | Put the same link in `deepLinkUri` of the seller view. Three of them are `AllowAnonymous` (by document id, by seller key, and the default); only the canonical query (`POST api/seller/composite/query`) needs `Admins`. merchant-operator draws its QR code from that field, so the QR encodes the Rowt link itself (`src/domains/sellers/ui/EditSeller/TabsContent/ShareContent.tsx:30`, `:155`). **Read** |
 | DSP, the courier's link | `GetDiscoveryEndpoint` (`G1.Dsp.Web/Controllers/Api/Discovery/GetDiscoveryEndpoint.cs`, `GET api/discovery`, anonymous) | `RegistrationDeepLink = https://{DspLinkOptions.DeepLinkUri}?e={this DSP's address without the scheme}` (line 55). `DspLinkOptions.DeepLinkUri` defaults to `r-api.the-local.one/nav-r` (configuration section `Links`). dsp-operator shows it (`src/domains/settings/ui/DiscoveryPage.tsx`). **Read** |
 | Customer app, making links | `DeepLinkService.generateMerchantDeepLink` (called from `MerchantDetailScreen.tsx:290`) and `generateInviteDeepLink` (`PublicKeyQRCode.tsx:54`) | `https://r-api.the-local.one/<path>?k=<key>&e=<address>` or `?c=invite&k=<key>`; the path is `/m`, `/dev-m` or `/expo-m` by build (`getPathForEnvironment`). **Read** |
 | Customer app, opening | `DeepLinkService.parseDeepLink` (`src/domains/shared/services/DeepLinkService.ts:67`), called from `DeepLinkHandler.handleDeepLink` | Accepts only host `r-api.the-local.one` and the three paths. `c=invite` needs a Base58 key of 32 to 44 characters. A merchant link needs `k` and `e` (`ensureHttps` adds `https://` to a bare host) and `validateParams` (line 153): `k` Base58 characters, `e` a parseable URL. **Read** |
@@ -140,9 +143,10 @@ dashboard or by code that talks to the API outside these repos. How the live lin
 - **A printed link is not exempt.** Visits are counted when someone reaches the server (section 2),
   which people with the app mostly do not, so an old link used only by people who have the app can be
   deleted. Check the oldest links' `created_at` before relying on one.
-- **Ran:** if an old link has visits that are between 32 and 90 days old, the delete fails on the
-  foreign key from `interactions` and the whole run stops with an error (the manual trigger answered
-  500); nothing is deleted until those visits are 90 days old.
+- **Ran:** if an old link has visits that are between 32 and 90 days old, the link delete fails on
+  the foreign key from `interactions` and the run stops with an error (the manual trigger answered
+  500). The visits older than 90 days were deleted just before, in the same run, so only the links
+  stay; such a link goes in a later run, once its last visit is older than 90 days.
 - `POST /cleanup/trigger` runs the same job; one call per 30 minutes (`cleanup.controller.ts:10`).
 - Expired sign-in tokens are removed every 12 hours (`TokenCleanupService`,
   `src/tokenCleanup/tokenCleanup.service.ts:20`) and at random on about 1 request in 100

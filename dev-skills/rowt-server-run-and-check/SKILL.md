@@ -20,8 +20,13 @@ The goal is a change you can say you proved. Commands are in [AGENTS.md](../../A
 - **A local Postgres needs `ROWT_DB_SSL=false`.** The default is TLS on, and the failure looks like a
   connection error, not a settings one. Production's set-up (Radiate) also sets it false, because the
   database sits on the same Docker network.
-- **No `ROWT_JWT_SECRET`: the server does not start.** No admin email or password: it starts, and
-  nobody can sign in (a warning is logged).
+- **A missing setting can stop the start.** No `ROWT_DATABASE_URL`: it stops with `TypeError: Invalid
+  URL` (there is no localhost fallback). No `ROWT_JWT_SECRET`: it stops with "JwtStrategy requires a
+  secret or key". Always set both `ROWT_ADMIN_EMAIL` and `ROWT_ADMIN_PASSWORD`: with no password it
+  starts and nobody can sign in (a warning is logged if either is missing).
+- **Set `ROWT_TENANT_MODE` in the environment**, not only in `.env`: `src/rowtconfig.ts` reads it
+  before `.env` is loaded, so `/health` can report the `.env` value while the code that checks the
+  mode does not use it (read from the code).
 - The admin settings are made-up values for a local run. Use throwaway ones and a throwaway database;
   `docker rm -f` the Postgres container when you are done. Never point a local run at a shared or live
   database, and make no calls to the live server to compare behaviour.
@@ -40,9 +45,8 @@ The goal is a change you can say you proved. Commands are in [AGENTS.md](../../A
   codes, `parameterSubstitution` and the `.well-known` module. **Nothing covers sign-in, the redirect
   page (`AppController.getLink`), the clean-up job, or the project and user repositories.** A change
   there is proved by a test you add or by a local run with `curl`; say which in the pull request.
-- Tests that touch an adapter mock TypeORM. They do not exercise `synchronize`, the `generate_uid`
-  SQL function or foreign keys; a change to an entity or a delete is only proved against a real
-  Postgres.
+- Tests that touch an adapter mock TypeORM. They do not exercise `synchronize` or foreign keys; a change to an entity or a delete is only
+  proved against a real Postgres.
 - There is no CI. "It passed" means you ran it.
 
 ## Prove a change
@@ -52,8 +56,10 @@ The goal is a change you can say you proved. Commands are in [AGENTS.md](../../A
   `directRedirectUrl`). The page is the output; there is no JSON.
 - A clean-up change: insert old rows with `psql`, call `POST /cleanup/trigger` once (one call per 30
   minutes; restart the server to reset it), and look at the rows.
-- A `.well-known` change: the public route caches for an hour (`Cache-Control: max-age=3600`); read
-  the stored file through the signed-in route, not the public one, to see what you just saved.
+- A `.well-known` change: the public route reads the table on every request, so a saved change shows
+  at once; `Cache-Control: max-age=3600` is only for browsers and proxies, which may keep an old copy
+  for an hour. The signed-in route (`/well-known/getAll`) shows disabled files too; the public one
+  serves only enabled files.
 
 ## Checklist
 

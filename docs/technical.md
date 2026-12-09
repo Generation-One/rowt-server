@@ -3,7 +3,8 @@
 The commands below were run on 8 December 2026 against `main` at `e254808`, on Linux (Ubuntu, Node
 22.23, Docker 28) and on Ubuntu under WSL2 (Node 20.20). On 9 December the tests, type check and build
 were re-run on `2def0fc` (same results) and the server was run locally to trace identity and links
-([data-paths.md](data-paths.md)). What was not run is marked **not run**.
+([data-paths.md](data-paths.md)); the starts with a missing setting and the template fill below
+were re-run on the same commit. What was not run is marked **not run**.
 
 **Read next:** [key-files.md](key-files.md) (about twenty files, grouped by job),
 [data-paths.md](data-paths.md) (who may do what, how apps and hubs make and read links, with the
@@ -35,7 +36,7 @@ served from the database, Docker and Traefik files.
 | `src/users/` | User accounts (used in multi-tenant mode; single-tenant has one admin) |
 | `src/well-known/` | `.well-known` files kept in the database, managed by `/well-known/*` |
 | `src/cleanup/`, `src/tokenCleanup/` | The nightly clean-up job and a manual trigger |
-| `src/database/` | TypeORM settings (`DatabaseFactoryConfig.ts`), a migration data source, the `generate_uid` SQL function |
+| `src/database/` | TypeORM settings (`DatabaseFactoryConfig.ts`), a migration data source, and `migrations/uidFunction.ts` (a `generate_uid` SQL function that nothing runs) |
 | `src/utils/` | Parameter substitution, user-agent and country parsing, HTML page loader, password rules |
 | `src/pages/` | HTML pages served as-is: `help.html` (`GET /`), `error.html` (`/error`) and `rejectGet.html` (`GET /link`). The code reads them from `src/pages/` under the folder the server is started in (the image copies them there; the build also copies them to `dist/pages`, which nothing reads). `redirect.html` and `404.html` are not used by any code |
 | `public/` | Favicons, served under `/static` |
@@ -50,7 +51,7 @@ The data, in PostgreSQL (`src/**/*.entity.ts`, snake_case columns):
 | Table | Holds |
 |---|---|
 | `projects` | `id`, `api_key`, `base_url`, `fallback_url`, `appstore_id`, `playstore_id`, `ios_scheme`, `android_scheme`, `user_id`, `name` |
-| `links` | `id` (the short code, up to 12 characters), `project_id`, `url` (the target, may be a template), `title`, `description`, `image_url`, `fallback_url_override`, `is_parameterized`, `lifetime_clicks`, JSON `properties` and `additional_metadata`, `created_at` |
+| `links` | `id` (the short code, up to 12 characters: a custom code, or else the first 12 hex characters of a random UUID, `LinkEntity.generateCustomUid`), `project_id`, `url` (the target, may be a template), `title`, `description`, `image_url`, `fallback_url_override`, `is_parameterized`, `lifetime_clicks`, JSON `properties` and `additional_metadata`, `created_at` |
 | `interactions` | one row per visit: `link_id`, `referer`, `country`, `device`, `os`, `browser`, `timestamp` |
 | `well_known_files` | `filename` (unique), `content`, `content_type`, `enabled`, `user_id` |
 | `users`, `refresh_tokens`, `blacklisted_tokens` | accounts and sign-in tokens |
@@ -79,10 +80,24 @@ Local's links today are `http(s)` templates on one project, for example `/m` wit
 `https://the-local.one?k={{k}}&e={{e}}&c={{c}}` and the Play Store id `one.generation.local`
 (seen on the live server, 8 Dec 2026).
 
+**The template needs every placeholder.** `substituteParameters`
+(`src/utils/parameterSubstitution.ts:96`) fails when any `{{name}}` in the template is missing from
+the query, and the page then carries the target unfilled. **Ran** (the function called with the `/m`
+template above): an address with `k`, `e` and `c` filled it; one with only `k` and `e`, and one
+with only `c` and `k`, gave "Missing required parameters". The links Local's own code builds carry `k` and `e` (Merchant
+Hub's `DeepLinkService.CreateLink`, the customer app's `generateMerchantDeepLink`) or `c` and `k`
+(the customer app's `generateInviteDeepLink`). So with the template as quoted, a computer (or a
+phone whose project has no store id for it) that opens one of them is sent to the target with
+`{{k}}`, `{{e}}` and `{{c}}` still in it. A phone whose project has a store id goes to the store,
+which does not use the template. The `/nav-r` template is not quoted in any repo, and what the live
+templates hold was not checked (no calls to live servers).
+
 **The `.well-known` files** (`GET /.well-known/:filename`, `src/app/app.controller.ts` and
-`src/well-known/`): served from the `well_known_files` table with their stored content type,
-cached for an hour. Live today: `apple-app-site-association` (paths `/m`, `/dev-m`, `/expo-m` for
-the customer app's three builds and `/nav-r`, `/nav-dev-r`, `/nav-expo-r` for the courier app's)
+`src/well-known/`): served from the `well_known_files` table, read on every request
+(`WellKnownService.getPublicFile`, only rows with `enabled = true`), with their stored content type
+and `Cache-Control: public, max-age=3600`, which lets browsers and proxies keep a copy for an hour.
+Live today: `apple-app-site-association` (paths `/m`, `/dev-m`, `/expo-m` for the customer app's
+three builds and `/nav-r`, `/nav-dev-r`, `/nav-expo-r` for the courier app's)
 and `assetlinks.json` (the same apps' Android packages and signing-certificate fingerprints). A
 change to an app's bundle id, signing key or link path needs a matching change here, made in the
 dashboard.
@@ -98,10 +113,12 @@ may call each route, and which function decides it, is in [data-paths.md](data-p
 |---|---|---|
 | `GET /:shortCode` | public | Anyone who opens a link without the app; the phone's own browser after a QR scan |
 | `GET /.well-known/:filename` | public | iOS and Android when they verify an app's link domain; the `apple-app-site-association` and `assetlinks.json` files |
-| `GET /`, `/health`, `/error`, `/link` | public | People; Docker's health check (`/health`) |
-| `POST /auth/login` (5 a minute), `/auth/refresh`, `/auth/logout`, `/auth/validate` | public (they sign you in or out) | rowt-ui, through `rowt-console-sdk` |
+| `GET /`, `/health`, `/error`, `/link` | public | People; Docker's health check (`/health`); rowt-ui's start-up check of its server address (`/health`, `src/config/app-config.ts:111`) |
+| `POST /auth/login` (5 a minute), `/auth/refresh`, `/auth/logout` | public (they sign you in or out) | rowt-ui, through `rowt-console-sdk` (it calls `/auth/refresh` itself when a request answers 401) |
+| `POST /auth/validate` | public | nothing in rowt-ui (its `validateUser` wrapper has no caller) |
 | `POST /link` (create), `PUT /link/:id`, `DELETE /link/:id` | public route; the body carries the project's `projectId` and `apiKey` | rowt-ui (`api-client.ts`, with the project's key), or anyone holding a project's key. No Local backend or app calls it |
-| `POST /link/byProjectId`, `/projects/*`, `PUT /projects/:id`, `/well-known/*`, `/users/*`, `GET /auth/profile`, `POST /auth/updatepassword`, `POST /cleanup/trigger` | a signed-in user (`Authorization: Bearer <access token>`) | rowt-ui |
+| `POST /link/byProjectId`, `/projects/getUserProjects`, `/projects/create`, `/projects/update`, `/well-known/getAll`, `/well-known/create`, `/well-known/update`, `/well-known/delete`, `GET /users/currentUser` | a signed-in user (`Authorization: Bearer <access token>`) | rowt-ui. Its Edit Project uses `POST /projects/update` (`project-manager.ts:524`, through `ApiClient.editProject` and `RowtSDKService.updateProject`) |
+| `PUT /projects/:id`, `POST /projects/getById`, `/projects/generateApiKey`, `/well-known/getById`, `/users/byEmail`, `/users/byId`, `/users/delete`, `/users/usage`, `/users/tier`, `GET /auth/profile`, `POST /auth/updatepassword`, `POST /cleanup/trigger` | a signed-in user | nothing in rowt-ui (its wrappers for some of them have no caller) |
 | `POST /users/create` | public (meant for multi-tenant sign-up) | nothing in Local |
 
 Access tokens last an hour, refresh tokens seven days (`src/rowtconfig.ts`). `POST /link` answers
@@ -110,10 +127,7 @@ with the short URL as plain text (`https://<host>/<code>`; no `https://` when th
 
 Rate limits are per client address (`ThrottlerGuard`'s default tracker is `req.ip`): 30 requests a
 minute by default, 10 a minute on `GET /:shortCode`, 100 on `/.well-known/*` and `/error`, 5 on
-`/auth/login`. The app does not set Express's `trust proxy` (`src/main.ts`), so `req.ip` is the
-address the connection came from. **Ran:** a different `X-Forwarded-For` on each request did not
-change the count. Behind Traefik that connecting address is Traefik's, so all visitors may share one
-count; this was not checked on the live server.
+`/auth/login`.
 
 ## Background job
 
@@ -126,17 +140,20 @@ blacklisted tokens are also cleared, at random, on about 1 in 100 requests (`Jwt
 
 Environment variables, or a `.env` file in the folder the server is started from (read by
 `@nestjs/config`; a variable set in the environment wins over the file). `.env.example` is the
-template; never commit a real `.env`.
+template; never commit a real `.env`. **One exception:** `ROWT_TENANT_MODE` is read when
+`src/rowtconfig.ts` is first imported, before `.env` is loaded, so set it in the environment: from
+a `.env` alone, `/health` reports that value but the code that checks the mode does not use it
+(**read** in `src/app.module.ts` and `src/rowtconfig.ts`; not run).
 
 | Variable | Meaning | If missing |
 |---|---|---|
-| `ROWT_DATABASE_URL` | `postgresql://user:password@host:port/db` | falls back to `localhost:5432`, database `rowt` |
+| `ROWT_DATABASE_URL` | `postgresql://user:password@host:port/db` (Postgres) | **the server stops at start** with `TypeError: Invalid URL` (`parsePostgresUrl('')` in `getDatabaseConfig`, `src/database/DatabaseFactoryConfig.ts`); there is no localhost fallback, and the `localhost`, `postgres` and `rowt` defaults written after it are never reached (**ran**) |
 | `ROWT_DB_TYPE` | `postgres` or `sqlite` | `postgres` |
 | `ROWT_DB_SSL` | `false` turns TLS to Postgres off | **TLS on**: a plain local Postgres then fails to connect |
 | `ROWT_DB_SYNC` | `true` lets TypeORM create and alter tables at start | on anyway unless `NODE_ENV=production` |
-| `ROWT_JWT_SECRET` | signs access and refresh tokens | sign-in fails |
-| `ROWT_TENANT_MODE` | `single-tenant` (Local) or `multi-tenant` | `single-tenant` |
-| `ROWT_ADMIN_EMAIL`, `ROWT_ADMIN_PASSWORD`, `ROWT_ADMIN_UUID` | the one admin in single-tenant mode; the password must have 8 to 50 characters with upper, lower, digit and symbol | no one can sign in |
+| `ROWT_JWT_SECRET` | signs access and refresh tokens | **the server stops at start** with "JwtStrategy requires a secret or key" (`JwtStrategy`'s constructor; **ran**) |
+| `ROWT_TENANT_MODE` | `single-tenant` (Local) or `multi-tenant`; set it in the environment, not only in `.env` (see above) | `single-tenant` |
+| `ROWT_ADMIN_EMAIL`, `ROWT_ADMIN_PASSWORD`, `ROWT_ADMIN_UUID` | the one admin in single-tenant mode. Set both the email and the password. A password of 8 to 50 characters with upper, lower, digit and symbol is recommended: the rules in `src/rowtconfig.ts` are not applied to `ROWT_ADMIN_PASSWORD` | no password: nobody can sign in; a warning is logged when the email or the password is missing |
 | `PORT` | listen port | 8080 |
 | `NODE_ENV` | `production` switches off automatic table sync (unless `ROWT_DB_SYNC=true`) | development behaviour |
 
