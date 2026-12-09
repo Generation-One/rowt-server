@@ -86,10 +86,10 @@ the query, and the page then carries the target unfilled. **Ran** (the function 
 template above): an address with `k`, `e` and `c` filled it; one with only `k` and `e`, and one
 with only `c` and `k`, gave "Missing required parameters". The links Local's own code builds carry
 `k` and `e` (Merchant Hub's `DeepLinkService.CreateLink`, the customer app's
-`generateMerchantDeepLink`) or `c` and `k` (the customer app's `generateInviteDeepLink`). So with the template as quoted, a computer (or a
-phone whose project has no store id for it) that opens one of them is sent to the target with
-`{{k}}`, `{{e}}` and `{{c}}` still in it. A phone whose project has a store id goes to the store,
-which does not use the template. The `/nav-r` template is not quoted in any repo, and what the live
+`generateMerchantDeepLink`) or `c` and `k` (the customer app's `generateInviteDeepLink`). So with
+the template as quoted, a computer (or a phone whose project has no store id for it) that opens one
+of them is sent to the target with `{{k}}`, `{{e}}` and `{{c}}` still in it. A phone whose project
+has a store id goes to the store, which does not use the template. The `/nav-r` template is not quoted in any repo, and what the live
 templates hold was not checked (no calls to live servers).
 
 **The `.well-known` files** (`GET /.well-known/:filename`, `src/app/app.controller.ts` and
