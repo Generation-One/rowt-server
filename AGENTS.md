@@ -27,8 +27,9 @@ Read data-paths before touching sign-in, a route, or a link path.
 ```sh
 npm ci
 npm run build                               # nest build -> dist/
-npx tsc --noEmit                            # must pass
+npm run typecheck                           # tsc --noEmit; must pass
 npm test                                    # Jest; must pass (71 tests today)
+npm run test:e2e                            # whole server against a throwaway PostgreSQL (see docs/technical.md)
 npx eslint "{src,apps,libs,test}/**/*.ts"   # lint, read-only; ~500 old errors today, don't add to them
 npm run start:prod                          # needs a PostgreSQL and the variables in docs/technical.md
 curl localhost:3000/health                  # with PORT=3000
@@ -45,12 +46,15 @@ lists this repo but does not run it yet.
 - **`main` is what production runs.** Local's deployment tool builds the live server straight from
   `main`. Work on a branch, open a pull request, and only merge what is ready to go live. Deploys
   need the project's say-so.
-- **There is no CI.** Run the type check and the tests yourself and say in the pull request what
-  you ran. The redirect page, sign-in and clean-up have no tests, so also say how you proved a
-  change (a test you added, or a local run with `curl`).
+- **CI** (`.github/workflows/ci.yml`, GitHub-hosted) runs on every pull request and on `main`: install,
+  type check, build, unit tests, the e2e suite against a PostgreSQL service container, and the
+  migrations. Run the same locally and say in the pull request what you ran. The redirect page,
+  sign-in and clean-up have no unit tests (the e2e suite covers the main paths), so also say how
+  you proved a change.
 - **Tables follow the entities** (`synchronize` is on in production). Adding a column changes the
   live database at the next start; renaming or removing one can lose data. Say so in the pull
-  request.
+  request. The migration scripts (`npm run migration:*`) work, but no migration files are
+  committed yet.
 - **Links already in use must keep working.** The live paths `/m`, `/dev-m`, `/expo-m`, `/nav-r`,
   `/nav-dev-r`, `/nav-expo-r`, the `{{k}}`/`{{e}}`/`{{c}}` parameters and the `.well-known` routes
   are printed on QR codes and built into the apps.
@@ -80,6 +84,13 @@ job; `src/rowtconfig.ts` fixed settings; `src/utils/parameterSubstitution.ts` li
 dashboard that manages it is [rowt-ui](https://github.com/Generation-One/rowt-ui). Old guides:
 `docs/archive/` (some out of date). The code that makes and reads Local's links is in other repos:
 data-paths section 3 names each function.
+
+## Fold refs
+
+Pass these in `context_search` `sources` before reading the code: Fold first, then the clone.
+
+- rowt-server (this repo): `fold-community://fold.generation.one/05ebc5d5-e6a0-4237-8ae5-98473c8d4502`
+- rowt-ui (the dashboard): `fold-community://fold.generation.one/4f3b3f71-e936-47a9-8c98-01344a63f0ae`
 
 ## Skills for working here
 

@@ -58,10 +58,10 @@ section).
 
 ## Build and deploy
 
-16. `Dockerfile`: the image Radiate builds (Node 20, non-root, health check, `.env.example` copied
+16. `Dockerfile`: the image Radiate builds (Node 26, non-root, health check, `.env.example` copied
     in as `.env`).
-17. `package.json` and `nest-cli.json`: scripts. `lint` rewrites files; `migration:*` points at a
-    missing file; `start:prod` runs `dist/main.js`, so build first.
+17. `package.json` and `nest-cli.json`: scripts. `lint` rewrites files; `migration:*` run TypeORM's
+    command line against `src/database/migrations/migration-datasource.ts`; `start:prod` runs `dist/main.js`, so build first.
 18. `.env.example`: the template. Four of its variables are not read (see technical.md).
 
 ## Pages

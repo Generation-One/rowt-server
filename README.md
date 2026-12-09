@@ -13,7 +13,7 @@ the `.well-known` files that let the Local apps open them. A modified copy of th
   [dev-skills/](dev-skills/)
 - **The dashboard that manages it:** [rowt-ui](https://github.com/Generation-One/rowt-ui)
 
-Quick check (Node 20+):
+Quick check (Node 26, see `.nvmrc`):
 
 ```sh
 npm ci
