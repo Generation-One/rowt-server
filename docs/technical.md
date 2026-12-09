@@ -113,7 +113,7 @@ may call each route, and which function decides it, is in [data-paths.md](data-p
 |---|---|---|
 | `GET /:shortCode` | public | Anyone who opens a link without the app; the phone's own browser after a QR scan |
 | `GET /.well-known/:filename` | public | iOS and Android when they verify an app's link domain; the `apple-app-site-association` and `assetlinks.json` files |
-| `GET /`, `/health`, `/error`, `/link` | public | People; Docker's health check (`/health`); rowt-ui's start-up check of its server address (`/health`, `src/config/app-config.ts:111`) |
+| `GET /`, `/health`, `/error`, `/link` | public | People; Docker's health check (`/health`) |
 | `POST /auth/login` (5 a minute), `/auth/refresh`, `/auth/logout` | public (they sign you in or out) | rowt-ui, through `rowt-console-sdk` (it calls `/auth/refresh` itself when a request answers 401) |
 | `POST /auth/validate` | public | nothing in rowt-ui (its `validateUser` wrapper has no caller) |
 | `POST /link` (create), `PUT /link/:id`, `DELETE /link/:id` | public route; the body carries the project's `projectId` and `apiKey` | rowt-ui (`api-client.ts`, with the project's key), or anyone holding a project's key. No Local backend or app calls it |
@@ -143,7 +143,8 @@ Environment variables, or a `.env` file in the folder the server is started from
 template; never commit a real `.env`. **One exception:** `ROWT_TENANT_MODE` is read when
 `src/rowtconfig.ts` is first imported, before `.env` is loaded, so set it in the environment: from
 a `.env` alone, `/health` reports that value but the code that checks the mode does not use it
-(**read** in `src/app.module.ts` and `src/rowtconfig.ts`; not run).
+(**ran** in an independent check: `/health` reported the `.env` value while the code ran in the other
+mode; the cause is in `src/app.module.ts` and `src/rowtconfig.ts`).
 
 | Variable | Meaning | If missing |
 |---|---|---|

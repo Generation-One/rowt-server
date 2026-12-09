@@ -33,8 +33,7 @@ check that runs and the function that does it.
   link id from the body and does not filter by `userId` or call `authorize` is open to every
   signed-in user, and to anyone for `@Public()` routes.
 - **Check a value is present before it goes into a `where`**, as the controllers' `if (!userId)`
-  does. TypeORM 0.3 skips a key whose value is `undefined` or `null`, so a filter built from a
-  missing value filters nothing.
+  does.
 - **Await the service call inside the `try`.** The global exception filter is off, so an error from
   an un-awaited promise is not turned into a response: it ends the process (Node 20), and Docker
   restarts it.

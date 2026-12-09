@@ -26,7 +26,7 @@ The goal is a change you can say you proved. Commands are in [AGENTS.md](../../A
   starts and nobody can sign in (a warning is logged if either is missing).
 - **Set `ROWT_TENANT_MODE` in the environment**, not only in `.env`: `src/rowtconfig.ts` reads it
   before `.env` is loaded, so `/health` can report the `.env` value while the code that checks the
-  mode does not use it (read from the code).
+  mode does not use it (**ran**, in an independent check).
 - The admin settings are made-up values for a local run. Use throwaway ones and a throwaway database;
   `docker rm -f` the Postgres container when you are done. Never point a local run at a shared or live
   database, and make no calls to the live server to compare behaviour.
