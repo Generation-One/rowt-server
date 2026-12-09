@@ -31,7 +31,7 @@ served from the database, Docker and Traefik files.
 | `src/cleanup/`, `src/tokenCleanup/` | The nightly clean-up job and a manual trigger |
 | `src/database/` | TypeORM settings (`DatabaseFactoryConfig.ts`), a migration data source, the `generate_uid` SQL function |
 | `src/utils/` | Parameter substitution, user-agent and country parsing, HTML page loader, password rules |
-| `src/pages/` | HTML pages served as-is (help, error, 404); copied into `dist/pages` by the build |
+| `src/pages/` | HTML pages served as-is: `help.html` (`GET /`), `error.html` (`/error`) and `rejectGet.html` (`GET /link`). The code reads them from `src/pages/` under the folder the server is started in (the image copies them there; the build also copies them to `dist/pages`, which nothing reads). `redirect.html` and `404.html` are not used by any code |
 | `public/` | Favicons, served under `/static` |
 | `init-db.sql` | Run by the Postgres container in `docker-compose.yml` on first start (extensions, helper functions) |
 | `Dockerfile`, `docker-compose*.yml`, `deploy.*`, `start.*`, `validate-deployment.sh`, `test-standalone.sh` | Container build and the upstream fork's own deployment scripts (see Deploy) |
@@ -139,7 +139,7 @@ Needs Node 20 or later and npm. No private packages.
 
 ```sh
 npm ci                 # about 955 packages; 15 s with a warm cache, about 5 min cold
-npm run build          # nest build -> dist/ (about 40 s)
+npm run build          # nest build -> dist/ (6 to 40 s, depending on the machine)
 npx tsc --noEmit       # type check
 npm test               # Jest
 npx eslint "{src,apps,libs,test}/**/*.ts"   # lint without changing files
@@ -150,7 +150,7 @@ npx eslint "{src,apps,libs,test}/**/*.ts"   # lint without changing files
 | `npm ci` | passes (npm reports known vulnerabilities in dependencies) |
 | `npm run build` | passes |
 | `npx tsc --noEmit` | passes |
-| `npm test` | **passes: 7 suites, 71 tests** (about 55 s). Jest warns that a worker did not exit cleanly |
+| `npm test` | **passes: 7 suites, 71 tests** (7 to 55 s, depending on the machine). Some tests print `console.error` lines for the error paths they check; that is expected |
 | lint, as above | **fails: 499 errors, 53 warnings**, mostly Prettier formatting and unsafe-`any` rules |
 
 `npm run lint` runs ESLint **with `--fix`**, so it rewrites files; use the command above to look
@@ -229,4 +229,6 @@ plan it and say so in the pull request.
   dependency, tier limits in `rowtconfig.ts`); they are switched off (`stripe_integration: false`)
   and unused by Local.
 - `@neondatabase/serverless` is a dependency but not used.
+- There is no `LICENSE` file; licence to be decided. The archived READMEs carry the upstream
+  project's own licence text; it is not a decision for this copy.
 - `rowt-server.code-workspace` is an editor file.

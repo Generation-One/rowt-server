@@ -40,5 +40,11 @@ apps use the same server, with their own paths.
 **State.** Live and in use. Local runs it in single-tenant mode (one admin account). The
 multi-tenant and Stripe subscription parts of upstream Rowt are still in the code but unused.
 
+**The whole system.** How Rowt fits with the rest of Local is in the `Generation-One/local-platform`
+repository: the [system overview](https://github.com/Generation-One/local-platform/blob/main/docs/system/overview.md), the [trust model](https://github.com/Generation-One/local-platform/blob/main/docs/system/trust.md), the
+journey where a customer finds a merchant through its QR code or link
+([journey 1](https://github.com/Generation-One/local-platform/blob/main/docs/system/journeys/01-customer-finds-food.md)) and the one on how Local's services are
+built and deployed ([journey 9](https://github.com/Generation-One/local-platform/blob/main/docs/system/journeys/09-build-release-deploy.md)).
+
 **Where to go next.** [technical.md](technical.md) for how it is built, configured, run and
 deployed; [../AGENTS.md](../AGENTS.md) for the rules when changing it.

@@ -51,7 +51,8 @@ lists this repo but does not run it yet.
   or reaching a `@Public()` route, is not enough on its own.
 - **No secrets in the repo.** It is public. Never commit a `.env`, password, JWT secret, database
   URL with a password, or API key; configuration lives in the environment of the machine that runs
-  it. If you find one committed, say so without repeating it.
+  it (`~/.local-platform/<service>` where local-platform sets one up), and commits never include
+  `ks/`, `dp-keys/` or local config. If you find one committed, say so without repeating it.
 - **Outside libraries** (NestJS, TypeORM, Passport, Express): check current docs via Context7
   rather than from memory. Local's own code is the source for Local's own APIs.
 - Keep upstream Rowt's structure (ports and adapters per module: `*.repository.port.ts` and
