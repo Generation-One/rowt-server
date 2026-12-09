@@ -45,8 +45,8 @@ The goal is a change you can say you proved. Commands are in [AGENTS.md](../../A
   codes, `parameterSubstitution` and the `.well-known` module. **Nothing covers sign-in, the redirect
   page (`AppController.getLink`), the clean-up job, or the project and user repositories.** A change
   there is proved by a test you add or by a local run with `curl`; say which in the pull request.
-- Tests that touch an adapter mock TypeORM. They do not exercise `synchronize` or foreign keys; a change to an entity or a delete is only
-  proved against a real Postgres.
+- Tests that touch an adapter mock TypeORM. They do not exercise `synchronize` or foreign keys; a
+  change to an entity or a delete is only proved against a real Postgres.
 - There is no CI. "It passed" means you ran it.
 
 ## Prove a change
