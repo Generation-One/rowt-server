@@ -22,8 +22,8 @@ const RowtConfig = {
   max_jsonb_size: 10240, // 10kb
 
   // Auth
-  refreshTokenExpires: '7d',
-  accessTokenExpires: '1h',
+  refreshTokenExpires: '7d' as const,
+  accessTokenExpires: '1h' as const,
   passwordRequirements: {
     minLength: 8,
     maxLength: 50,

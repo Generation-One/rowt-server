@@ -40,3 +40,5 @@ coverage/
 # Database
 *.sqlite
 *.sqlite3
+# TypeScript incremental build info
+*.tsbuildinfo

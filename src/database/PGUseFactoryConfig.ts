@@ -1,9 +1,11 @@
 import { ConfigService } from '@nestjs/config';
 import { UserEntity } from 'src/users/user.entity';
-import { EntityClassOrSchema } from '@nestjs/typeorm/dist/interfaces/entity-class-or-schema.type';
 import { RefreshTokenEntity } from 'src/auth/tokens/entities/refresh-token.entity';
 import { BlacklistedTokenEntity } from 'src/auth/tokens/entities/blacklisted-token.entity';
-import { createDataSource } from 'src/utils/createDataSource';
+import {
+  createDataSource,
+  EntityClassOrSchema,
+} from 'src/utils/createDataSource';
 import { LinkEntity } from 'src/links/link.entity';
 import { InteractionEntity } from 'src/links/interaction.entity';
 import { ProjectEntity } from 'src/projects/project.entity';

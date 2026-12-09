@@ -63,7 +63,7 @@ export class CleanupService {
       where: {
         createdAt: LessThan(linkExpirationDate),
       },
-      relations: ['interactions'],
+      relations: { interactions: true },
     });
 
     let deletedCount = 0;
