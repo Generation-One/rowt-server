@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: rowt
+          POSTGRES_PASSWORD: rowtlocal
+          POSTGRES_DB: rowt
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rowt -d rowt"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Use Node.js from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      # The e2e suite fills and changes this database; it is a throwaway service container.
+      - name: End-to-end tests
+        run: npm run test:e2e
+        env:
+          ROWT_E2E_DATABASE_URL: postgresql://rowt:rowtlocal@localhost:5432/rowt
+
+      # Run the migrations on an empty database, check that the entities need no further change,
+      # then step back.
+      - name: Migrations
+        env:
+          ROWT_DATABASE_URL: postgresql://rowt:rowtlocal@localhost:5432/rowt_migrations
+          ROWT_DB_SSL: "false"
+          PGPASSWORD: rowtlocal
+        run: |
+          psql -h localhost -U rowt -d rowt -c "CREATE DATABASE rowt_migrations"
+          # TypeORM creates tables from a migration; this repo has none yet, so generate the
+          # baseline from the entities, run it, and check that nothing is left to generate.
+          npm run typeorm -- migration:generate src/database/migrations/Baseline -d src/database/migrations/migration-datasource.ts
+          npm run migration:run
+          npm run migration:show
+          if npm run typeorm -- migration:generate /tmp/Again -d src/database/migrations/migration-datasource.ts; then
+            echo "The entities and the migrations disagree" >&2
+            exit 1
+          fi
+          npm run migration:revert

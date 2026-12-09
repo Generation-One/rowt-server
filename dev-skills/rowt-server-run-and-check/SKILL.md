@@ -33,7 +33,7 @@ The goal is a change you can say you proved. Commands are in [AGENTS.md](../../A
 - **Login is limited to 5 a minute per address.** A script that signs in many times gets 429s that
   look like a bug. Sign in once and reuse the token (1 hour).
 - If `/health` stops answering during a probe, the process has exited: read the log tail first. An
-  uncaught error outside a request's own `try`/`catch` ends a Node 20 process, and the exit is quiet
+  uncaught error outside a request's own `try`/`catch` ends a Node process, and the exit is quiet
   in a background shell.
 
 ## Check
@@ -47,7 +47,9 @@ The goal is a change you can say you proved. Commands are in [AGENTS.md](../../A
   there is proved by a test you add or by a local run with `curl`; say which in the pull request.
 - Tests that touch an adapter mock TypeORM. They do not exercise `synchronize` or foreign keys; a
   change to an entity or a delete is only proved against a real Postgres.
-- There is no CI. "It passed" means you ran it.
+- `npm run test:e2e` starts the whole server on a real PostgreSQL (set `ROWT_E2E_DATABASE_URL` to a
+  throwaway one) and covers sign-in, projects, links and `.well-known` files. CI runs it on every
+  pull request; run it locally before you push.
 
 ## Prove a change
 

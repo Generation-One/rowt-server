@@ -29,7 +29,7 @@ export class AppRepositoryAdapter implements AppRepositoryPort {
 
       const linkEntity = await this.linkRepository.findOne({
         where: { id: shortCode },
-        relations: ['project'],
+        relations: { project: true },
       });
       if (!linkEntity) return null;
 
@@ -218,7 +218,7 @@ export class AppRepositoryAdapter implements AppRepositoryPort {
       // Find the link entity to get project and user info
       const linkEntity = await this.linkRepository.findOne({
         where: { id: data.shortCode },
-        relations: ['project'],
+        relations: { project: true },
       });
 
       if (!linkEntity || !linkEntity.project) {

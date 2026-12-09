@@ -2,7 +2,8 @@
 
 The commands below were run on 8 December 2026 against `main` at `e254808`, on Linux (Ubuntu, Node
 22.23, Docker 28) and on Ubuntu under WSL2 (Node 20.20). On 9 December the tests, type check and build
-were re-run on `2def0fc` (same results) and the server was run locally to trace identity and links
+were re-run on `2def0fc` (same results; the section "Install, check and test" below is from the
+Node 26 upgrade) and the server was run locally to trace identity and links
 ([data-paths.md](data-paths.md)); the starts with a missing setting and the template fill below
 were re-run on the same commit. What was not run is marked **not run**.
 
@@ -12,10 +13,10 @@ function behind each step), and the skills in [../dev-skills/](../dev-skills/).
 
 ## Stack
 
-NestJS 11 on Express, TypeScript 5.7, TypeORM 0.3 with PostgreSQL (`pg`); SQLite is supported by
+NestJS 12 on Express, TypeScript 6.0, TypeORM 1 with PostgreSQL (`pg`); SQLite is supported by
 the code but its driver is not installed. Passport (local and JWT) for the admin sign-in, `bcrypt`
 for passwords, `@nestjs/throttler` for rate limits, `@nestjs/schedule` for the nightly clean-up.
-Jest and `ts-jest` for tests. The package is still called `temp-rowt` (version 1.2.1).
+Jest 30 and `ts-jest` for tests (run with `--experimental-vm-modules`, because NestJS 12's packages are ES modules and Jest loads them through that). The package is still called `temp-rowt` (version 1.2.1).
 
 It started as the upstream Rowt server ([Rowt-Deeplinks/create-rowt-server](https://github.com/Rowt-Deeplinks/create-rowt-server));
 this repo is a copy, not a GitHub fork. Local added: parameterised links, custom short codes, link
@@ -165,29 +166,37 @@ the compose files.
 
 ## Install, check and test
 
-Needs Node 20 or later and npm. No private packages.
+Needs Node 26 (`.nvmrc`; the packages accept 20.19 and later) and npm. No private packages.
 
 ```sh
 npm ci                 # about 955 packages; 15 s with a warm cache, about 5 min cold
 npm run build          # nest build -> dist/ (6 to 40 s, depending on the machine)
-npx tsc --noEmit       # type check
-npm test               # Jest
+npm run typecheck      # tsc --noEmit
+npm test               # Jest, unit tests
+npm run test:e2e       # the whole server against a PostgreSQL (see below)
 npx eslint "{src,apps,libs,test}/**/*.ts"   # lint without changing files
 ```
 
-| Command | Result on 8 Dec 2026 |
+| Command | Result on 9 Dec 2026 (Node 26.15.0) |
 |---|---|
-| `npm ci` | passes (npm reports known vulnerabilities in dependencies) |
+| `npm ci` | passes |
 | `npm run build` | passes |
-| `npx tsc --noEmit` | passes |
-| `npm test` | **passes: 7 suites, 71 tests** (7 to 55 s, depending on the machine). Some tests print `console.error` lines for the error paths they check; that is expected |
-| lint, as above | **fails: 499 errors, 53 warnings**, mostly Prettier formatting and unsafe-`any` rules |
+| `npm run typecheck` | passes |
+| `npm test` | **passes: 7 suites, 71 tests**. Some tests print `console.error` lines for the error paths they check; that is expected |
+| `npm run test:e2e` | **passes: 1 suite, 14 tests**, about 9 s, against PostgreSQL 17 |
+| lint, as above | **fails: about 500 errors**, mostly Prettier formatting and unsafe-`any` rules; the count is about the same as before the upgrade |
 
 `npm run lint` runs ESLint **with `--fix`**, so it rewrites files; use the command above to look
-only. The tests cover the link and project controllers, the link repository, custom short codes,
-parameter substitution and the `.well-known` module; the redirect page, sign-in and clean-up have
-no tests. `npm run test:e2e` points at a `test/` folder that does not exist. There is no CI: run the
-checks yourself and say in the pull request what you ran.
+only. The unit tests cover the link and project controllers, the link repository, custom short
+codes, parameter substitution and the `.well-known` module. The e2e suite (`test/api.e2e-spec.ts`)
+starts the whole server on a real PostgreSQL and checks sign-in, projects, creating, following,
+editing and deleting links (on a computer and on an Android phone), `.well-known` files and token
+refresh. It fills and changes the database it is given: point `ROWT_E2E_DATABASE_URL` at a
+throwaway one (the default is the one in "Run it on your own computer", `localhost:55432`).
+
+**CI** (`.github/workflows/ci.yml`, GitHub-hosted runners) runs on every pull request and on `main`:
+install, type check, build, unit tests, the e2e suite against a PostgreSQL service container, and
+the migrations (see "Database changes").
 
 ## Run it on your own computer
 
@@ -248,10 +257,12 @@ The compose files, `deploy.sh`/`deploy.bat`, `start.sh`/`start.bat`, `validate-d
 
 ## Database changes
 
-Tables follow the entities through `synchronize`; there are no migration files.
-`npm run migration:*` points at `src/config/migration-datasource.ts`, which does not exist (the
-data source is `src/database/migrations/migration-datasource.ts`). Adding a column to an entity
-therefore changes the live database on the next start. Renaming or removing one can drop data:
+Tables follow the entities through `synchronize`; there are no committed migration files yet.
+`npm run migration:generate|run|revert|show` use TypeORM 1's own command line with the data source
+in `src/database/migrations/migration-datasource.ts` (it reads `ROWT_DATABASE_URL`); CI generates
+a baseline from the entities on an empty database, runs it, checks that nothing is left to
+generate, and reverts it. Adding a column to an entity therefore changes the live database on the
+next start. Renaming or removing one can drop data:
 plan it and say so in the pull request.
 
 ## Things to know
@@ -261,7 +272,7 @@ plan it and say so in the pull request.
 - Single-tenant mode keeps the admin's password hash in memory and syncs it into the `users` table
   at start. **Changing `ROWT_ADMIN_EMAIL` starts a new admin row**, and the dashboard then lists no
   projects for it (the old ones stay in the database under the old row); the links keep working.
-- An unhandled error outside a request's own `try`/`catch` ends the Node process (Node 20's default).
+- An unhandled error outside a request's own `try`/`catch` ends the Node process (the default since Node 15).
   Docker then restarts the container (restart policy above), and requests in flight are lost. The
   tests do not cover this.
 - The code still contains upstream's multi-tenant and Stripe subscription paths (`stripe`

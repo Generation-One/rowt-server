@@ -2,7 +2,14 @@
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import parsePostgresUrl from 'src/utils/parsePostgresUrl';
-import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { SnakeNamingStrategy } from 'src/utils/snake-naming.strategy';
+
+// Keeps TypeORM 0.3's handling of `where` values, so the server answers exactly as it did
+// before the upgrade (TypeORM 1 changed the default). Changing it is separate work.
+export const invalidWhereValuesBehavior = {
+  null: 'ignore',
+  undefined: 'ignore',
+} as const;
 
 export const getDatabaseConfig = (
   configService: ConfigService,
@@ -14,11 +21,14 @@ export const getDatabaseConfig = (
   // SQLite configuration
   if (dbType === 'sqlite') {
     return {
-      type: 'sqlite',
+      type: 'better-sqlite3',
       database: dbUrl || 'database.sqlite',
       entities: [__dirname + '/../**/*.entity{.ts,.js}'],
-      synchronize: configService.get<string>('ROWT_DB_SYNC') === 'true' || configService.get<string>('NODE_ENV') !== 'production',
+      synchronize:
+        configService.get<string>('ROWT_DB_SYNC') === 'true' ||
+        configService.get<string>('NODE_ENV') !== 'production',
       namingStrategy: new SnakeNamingStrategy(),
+      invalidWhereValuesBehavior,
     };
   }
 
@@ -35,9 +45,12 @@ export const getDatabaseConfig = (
       password,
       database,
       entities: [__dirname + '/../**/*.entity{.ts,.js}'],
-      synchronize: configService.get<string>('ROWT_DB_SYNC') === 'true' || configService.get<string>('NODE_ENV') !== 'production',
+      synchronize:
+        configService.get<string>('ROWT_DB_SYNC') === 'true' ||
+        configService.get<string>('NODE_ENV') !== 'production',
       ssl: enableSSL ? { rejectUnauthorized: false } : false,
       namingStrategy: new SnakeNamingStrategy(),
+      invalidWhereValuesBehavior,
     };
   }
 
@@ -53,8 +66,11 @@ export const getDatabaseConfig = (
     password: dbDetails.password || 'postgres',
     database: dbDetails.database || 'rowt',
     entities: [__dirname + '/../**/*.entity{.ts,.js}'],
-    synchronize: configService.get<string>('ROWT_DB_SYNC') === 'true' || configService.get<string>('NODE_ENV') !== 'production',
+    synchronize:
+      configService.get<string>('ROWT_DB_SYNC') === 'true' ||
+      configService.get<string>('NODE_ENV') !== 'production',
     ssl: enableSSL ? { rejectUnauthorized: false } : false,
     namingStrategy: new SnakeNamingStrategy(),
+    invalidWhereValuesBehavior,
   };
 };

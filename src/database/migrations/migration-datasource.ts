@@ -1,8 +1,9 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { config } from 'dotenv';
 
-import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { SnakeNamingStrategy } from 'src/utils/snake-naming.strategy';
 import parsePostgresUrl from 'src/utils/parsePostgresUrl';
+import { invalidWhereValuesBehavior } from 'src/database/DatabaseFactoryConfig';
 
 // Load environment variables
 config();
@@ -12,19 +13,21 @@ const dbUrl = process.env.ROWT_DATABASE_URL;
 const dbType = process.env.ROWT_DB_TYPE || 'postgres';
 const enableSSL = process.env.ROWT_DB_SSL !== 'false';
 
-// Define migrations path
-const migrationsPath = __dirname + '/../migrations/*.{ts,js}';
+// Define migrations path: only files named like TypeORM's own `<timestamp>-<Name>.ts`, so this
+// data source file (and uidFunction.ts, which is not a runnable migration) is not loaded as one.
+const migrationsPath = __dirname + '/[0-9]*-*.{ts,js}';
 
 // Configure datasource based on database type
 let dataSourceOptions: DataSourceOptions;
 
 if (dbType === 'sqlite') {
   dataSourceOptions = {
-    type: 'sqlite',
+    type: 'better-sqlite3',
     database: dbUrl || 'database.sqlite',
-    entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+    entities: [__dirname + '/../../**/*.entity{.ts,.js}'],
     migrations: [migrationsPath],
     namingStrategy: new SnakeNamingStrategy(),
+    invalidWhereValuesBehavior,
   };
 } else {
   // PostgreSQL configuration based on URL
@@ -39,10 +42,11 @@ if (dbType === 'sqlite') {
       username,
       password,
       database,
-      entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+      entities: [__dirname + '/../../**/*.entity{.ts,.js}'],
       migrations: [migrationsPath],
       ssl: enableSSL ? { rejectUnauthorized: false } : false,
       namingStrategy: new SnakeNamingStrategy(),
+      invalidWhereValuesBehavior,
     };
   } else {
     // Fallback to default values if URL is not provided
@@ -54,10 +58,11 @@ if (dbType === 'sqlite') {
       username: dbDetails.username || 'postgres',
       password: dbDetails.password || 'postgres',
       database: dbDetails.database || 'rowt',
-      entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+      entities: [__dirname + '/../../**/*.entity{.ts,.js}'],
       migrations: [migrationsPath],
       ssl: enableSSL ? { rejectUnauthorized: false } : false,
       namingStrategy: new SnakeNamingStrategy(),
+      invalidWhereValuesBehavior,
     };
   }
 }

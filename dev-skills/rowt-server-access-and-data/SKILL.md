@@ -35,7 +35,7 @@ check that runs and the function that does it.
 - **Check a value is present before it goes into a `where`**, as the controllers' `if (!userId)`
   does.
 - **Await the service call inside the `try`.** The global exception filter is off, so an error from
-  an un-awaited promise is not turned into a response: it ends the process (Node 20), and Docker
+  an un-awaited promise is not turned into a response: it ends the process (Node), and Docker
   restarts it.
 - **Validate in the service.** The validation pipe is commented out in `src/main.ts` (it needs
   testing and rewriting of the error handling), so the `class-validator` decorators in the DTOs are
@@ -49,8 +49,8 @@ check that runs and the function that does it.
 - **Tables follow the entities (`synchronize`), also in production** (Radiate sets `ROWT_DB_SYNC=true`).
   The next start after a deploy alters the live database: adding a nullable column is fine; renaming
   or dropping one, or adding a non-null column without a default, can lose data or stop the start.
-  Say in the pull request what the change does to existing rows. `npm run migration:*` is broken
-  (wrong data source path); there is no migration history to lean on.
+  Say in the pull request what the change does to existing rows. `npm run migration:*` work (TypeORM 1's
+  command line), but there is no migration history to lean on yet.
 - Column names are snake case through `SnakeNamingStrategy`; raw SQL in the adapters and the
   clean-up job uses those names.
 - `links.id` is the short code (12 characters): the caller's custom code, or else the first 12 hex

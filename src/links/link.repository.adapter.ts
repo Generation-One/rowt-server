@@ -239,7 +239,7 @@ export class LinkRepositoryAdapter implements LinkRepositoryPort {
       try {
         return this.linkRepository.find({
           where: { project: { id: projectId } },
-          relations: ['interactions'],
+          relations: { interactions: true },
         });
       } catch (error) {
         throw new NotFoundException(
@@ -261,7 +261,7 @@ export class LinkRepositoryAdapter implements LinkRepositoryPort {
     try {
       return await this.linkRepository.findOne({
         where: { id: linkId },
-        relations: ['project'],
+        relations: { project: true },
       });
     } catch (error) {
       console.error('Error finding link by ID:', error);

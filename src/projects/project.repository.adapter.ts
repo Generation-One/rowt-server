@@ -187,7 +187,7 @@ export class ProjectRepositoryAdapter implements ProjectRepositoryPort {
     try {
       return await this.projectRepository.findOne({
         where: { id: projectId },
-        relations: ['user'],
+        relations: { user: true },
       });
     } catch (error) {
       console.error('Error finding project by ID:', error);
