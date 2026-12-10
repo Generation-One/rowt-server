@@ -51,15 +51,6 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      - name: End-to-end tests stop when no database address is given (temporary check)
-        run: |
-          if npm run test:e2e > /tmp/e2e-unset.log 2>&1; then
-            echo "The e2e suite ran without ROWT_E2E_DATABASE_URL" >&2
-            exit 1
-          fi
-          grep -q "ROWT_E2E_DATABASE_URL is not set" /tmp/e2e-unset.log
-          head -n 12 /tmp/e2e-unset.log
-
       # The e2e suite fills and changes this database; it is a throwaway service container.
       - name: End-to-end tests
         run: npm run test:e2e
