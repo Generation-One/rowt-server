@@ -23,7 +23,7 @@ describe('WellKnownService', () => {
       passwordHash: 'hashed',
       role: 'user',
       emailVerified: true,
-    } as any,
+    },
     createdAt: new Date(),
     updatedAt: new Date(),
   };

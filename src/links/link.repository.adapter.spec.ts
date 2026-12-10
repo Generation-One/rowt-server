@@ -29,7 +29,7 @@ describe('LinkRepositoryAdapter.updateLink', () => {
       .mockResolvedValueOnce(existingLink)
       .mockResolvedValueOnce(updatedLink);
 
-    await adapter.updateLink('nav-r', { isParameterized: true } as any);
+    await adapter.updateLink('nav-r', { isParameterized: true });
 
     expect(mockLinkRepository.update).toHaveBeenCalledWith('nav-r', {
       isParameterized: true,

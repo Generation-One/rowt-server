@@ -238,7 +238,7 @@ Local's shared local setup ([local-platform](https://github.com/Generation-One/l
 docker build --target production -t rowt-server .
 ```
 
-Checked: builds (about 370 MB) and runs with the variables above passed as `-e`; `/health`
+Checked: builds (about 140 MB) and runs with the variables above passed as `-e`; `/health`
 answered. The image runs `node dist/main.js` as a non-root user, listens on 3000, and has a Docker
 health check on `/health`. It copies `.env.example` in as `.env`; real values must come from the
 environment, which wins.

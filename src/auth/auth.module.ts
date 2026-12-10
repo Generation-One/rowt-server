@@ -26,7 +26,7 @@ import { UserEntity } from 'src/users/user.entity';
     UsersModule,
     PassportModule,
     JwtModule.register({
-      secret: process.env.ROWT_JWT_SECRET as string,
+      secret: process.env.ROWT_JWT_SECRET,
       signOptions: { expiresIn: '1h' },
     }),
     TypeOrmModule.forFeature([RefreshTokenEntity, BlacklistedTokenEntity, UserEntity]),
