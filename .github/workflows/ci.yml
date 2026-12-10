@@ -72,9 +72,15 @@ jobs:
           git fetch --depth=1 origin e8306e2c63f1ce67875ea48363e86b82ca08e0d9
           git worktree add /tmp/old e8306e2c63f1ce67875ea48363e86b82ca08e0d9
           cd /tmp/old
-          npm ci --ignore-scripts
+          npm install --ignore-scripts --no-audit --no-fund
           npx eslint "{src,apps,libs,test}/**/*.ts" -f json -o /tmp/eslint-old.json || true
           node /tmp/count.js /tmp/eslint-old.json
+
+      - name: Image size (temporary)
+        run: |
+          docker build --target production -t rowt-server .
+          docker image ls rowt-server
+          docker image inspect rowt-server --format 'Size {{.Size}} bytes'
 
       # The e2e suite fills and changes this database; it is a throwaway service container.
       - name: End-to-end tests
