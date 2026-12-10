@@ -23,12 +23,12 @@ services:
       - ROWT_DB_SSL=false
       
       # Server Configuration
-      - ROWT_JWT_SECRET=${ROWT_JWT_SECRET:-4ea8a16526bea403928008fd5cb03dbbab2c9f247017c2ed}
+      - ROWT_JWT_SECRET=${ROWT_JWT_SECRET:?required in .env}
       - PORT=3000
       
       # Single Tenant Admin Configuration
       - ROWT_ADMIN_EMAIL=${ROWT_ADMIN_EMAIL:-admin@example.com}
-      - ROWT_ADMIN_PASSWORD=${ROWT_ADMIN_PASSWORD:-skBFC[594d<tclS&s%dg}
+      - ROWT_ADMIN_PASSWORD=${ROWT_ADMIN_PASSWORD:?required in .env}
       - ROWT_ADMIN_UUID=${ROWT_ADMIN_UUID:-b5891abc-2c0d-452e-81a6-89c034bd64e9}
       
       # Optional: Node Environment

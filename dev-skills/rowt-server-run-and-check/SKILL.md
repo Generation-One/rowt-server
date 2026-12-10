@@ -47,9 +47,10 @@ The goal is a change you can say you proved. Commands are in [AGENTS.md](../../A
   there is proved by a test you add or by a local run with `curl`; say which in the pull request.
 - Tests that touch an adapter mock TypeORM. They do not exercise `synchronize` or foreign keys; a
   change to an entity or a delete is only proved against a real Postgres.
-- `npm run test:e2e` starts the whole server on a real PostgreSQL (set `ROWT_E2E_DATABASE_URL` to a
-  throwaway one) and covers sign-in, projects, links and `.well-known` files. CI runs it on every
-  pull request; run it locally before you push.
+- `npm run test:e2e` starts the whole server on a real PostgreSQL and covers sign-in, projects,
+  links and `.well-known` files. It has no default database and stops with a message until
+  `ROWT_E2E_DATABASE_URL` points at a throwaway one. CI runs it on every pull request; run it
+  locally before you push.
 
 ## Prove a change
 
