@@ -16,8 +16,10 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
+          # A throwaway database that lives for this job only and is reachable only from it, so
+          # it needs no password.
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_USER: rowt
-          POSTGRES_PASSWORD: rowtlocal
           POSTGRES_DB: rowt
         ports:
           - 5432:5432
@@ -49,19 +51,27 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: End-to-end tests stop when no database address is given (temporary check)
+        run: |
+          if npm run test:e2e > /tmp/e2e-unset.log 2>&1; then
+            echo "The e2e suite ran without ROWT_E2E_DATABASE_URL" >&2
+            exit 1
+          fi
+          grep -q "ROWT_E2E_DATABASE_URL is not set" /tmp/e2e-unset.log
+          head -n 12 /tmp/e2e-unset.log
+
       # The e2e suite fills and changes this database; it is a throwaway service container.
       - name: End-to-end tests
         run: npm run test:e2e
         env:
-          ROWT_E2E_DATABASE_URL: postgresql://rowt:rowtlocal@localhost:5432/rowt
+          ROWT_E2E_DATABASE_URL: postgresql://rowt@localhost:5432/rowt
 
       # Run the migrations on an empty database, check that the entities need no further change,
       # then step back.
       - name: Migrations
         env:
-          ROWT_DATABASE_URL: postgresql://rowt:rowtlocal@localhost:5432/rowt_migrations
+          ROWT_DATABASE_URL: postgresql://rowt@localhost:5432/rowt_migrations
           ROWT_DB_SSL: "false"
-          PGPASSWORD: rowtlocal
         run: |
           psql -h localhost -U rowt -d rowt -c "CREATE DATABASE rowt_migrations"
           # TypeORM creates tables from a migration; this repo has none yet, so generate the

@@ -29,7 +29,7 @@ npm ci
 npm run build                               # nest build -> dist/
 npm run typecheck                           # tsc --noEmit; must pass
 npm test                                    # Jest; must pass (71 tests today)
-npm run test:e2e                            # whole server against a throwaway PostgreSQL (see docs/technical.md)
+npm run test:e2e                            # whole server; needs ROWT_E2E_DATABASE_URL = a throwaway PostgreSQL (docs/technical.md)
 npx eslint "{src,apps,libs,test}/**/*.ts"   # lint, read-only; ~500 old errors today, don't add to them
 npm run start:prod                          # needs a PostgreSQL and the variables in docs/technical.md
 curl localhost:3000/health                  # with PORT=3000

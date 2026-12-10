@@ -191,8 +191,10 @@ only. The unit tests cover the link and project controllers, the link repository
 codes, parameter substitution and the `.well-known` module. The e2e suite (`test/api.e2e-spec.ts`)
 starts the whole server on a real PostgreSQL and checks sign-in, projects, creating, following,
 editing and deleting links (on a computer and on an Android phone), `.well-known` files and token
-refresh. It fills and changes the database it is given: point `ROWT_E2E_DATABASE_URL` at a
-throwaway one (the default is the one in "Run it on your own computer", `localhost:55432`).
+refresh. It fills and changes the database it is given, so it has no default: it stops with a
+message until `ROWT_E2E_DATABASE_URL` points at a throwaway PostgreSQL (for example the one in
+"Run it on your own computer": `ROWT_E2E_DATABASE_URL=postgresql://rowt@localhost:55432/rowt npm run test:e2e`).
+Its secrets are made up fresh for every run.
 
 **CI** (`.github/workflows/ci.yml`, GitHub-hosted runners) runs on every pull request and on `main`:
 install, type check, build, unit tests, the e2e suite against a PostgreSQL service container, and
@@ -202,15 +204,16 @@ the migrations (see "Database changes").
 
 1. Start a PostgreSQL (any 13+; checked with 17):
    ```sh
-   docker run -d --rm --name rowt-pg -e POSTGRES_USER=rowt -e POSTGRES_PASSWORD=rowtlocal \
+   docker run -d --rm --name rowt-pg -e POSTGRES_USER=rowt -e POSTGRES_HOST_AUTH_METHOD=trust \
      -e POSTGRES_DB=rowt -p 127.0.0.1:55432:5432 postgres:17-alpine
    ```
-2. Build and start the server with local-only settings (made-up values; use your own):
+   (`trust` means the database asks for no password; it is only reachable from this computer.)
+2. Build and start the server with local-only settings (the secrets are made up for this run):
    ```sh
    npm run build
-   ROWT_DATABASE_URL=postgresql://rowt:rowtlocal@localhost:55432/rowt ROWT_DB_SSL=false \
-   ROWT_DB_SYNC=true ROWT_JWT_SECRET=local-dev-only-0123456789abcdef \
-   ROWT_ADMIN_EMAIL=admin@example.com ROWT_ADMIN_PASSWORD='Local-dev-1!' \
+   ROWT_DATABASE_URL=postgresql://rowt@localhost:55432/rowt ROWT_DB_SSL=false \
+   ROWT_DB_SYNC=true ROWT_JWT_SECRET="$(openssl rand -hex 32)" \
+   ROWT_ADMIN_EMAIL=admin@example.com ROWT_ADMIN_PASSWORD="$(openssl rand -hex 16)" \
    ROWT_ADMIN_UUID=00000000-0000-4000-8000-000000000001 PORT=3000 \
    npm run start:prod
    ```
@@ -254,6 +257,8 @@ Radiate rebuilding from `main`, and live releases wait for Frank.
 The compose files, `deploy.sh`/`deploy.bat`, `start.sh`/`start.bat`, `validate-deployment.sh` and
 `test-standalone.sh` come from the upstream fork's own Docker set-up and are not how Local deploys.
 `docker-compose.yml` expects an external `traefik` network and routes `localhost/rowt`; **not run**.
+It takes `ROWT_JWT_SECRET` and `ROWT_ADMIN_PASSWORD` from the environment or `.env` and refuses to
+start without them.
 
 ## Database changes
 
