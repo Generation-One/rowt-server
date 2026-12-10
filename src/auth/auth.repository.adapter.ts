@@ -172,7 +172,7 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
         tokens: {
           access_token: tokens.access_token,
           refresh_token: tokens.refresh_token,
-        } as JWTObject,
+        },
         user: {
           id: userEntity.id,
           email: userEntity.email,
@@ -228,7 +228,7 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
       return {
         access_token,
         refresh_token: refreshToken,
-      } as JWTObject;
+      };
     } catch (error) {
       throw new BadRequestException('Unable to refresh access token: ' + error);
     }
