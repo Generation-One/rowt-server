@@ -49,39 +49,6 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      - name: Lint count (temporary)
-        run: |
-          cat > /tmp/count.js <<'JS'
-          const fs = require('fs');
-          const r = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-          let e = 0, w = 0;
-          for (const f of r) {
-            e += f.errorCount; w += f.warningCount;
-            const lines = fs.readFileSync(f.filePath, 'utf8').split('\n');
-            for (const m of f.messages) {
-              if (m.ruleId === '@typescript-eslint/no-unnecessary-type-assertion')
-                console.log('CAST', f.filePath.replace(process.cwd() + '/', ''), m.line + ':' + m.column, '|', lines[m.line - 1].trim());
-            }
-          }
-          console.log('LINT errors', e, 'warnings', w);
-          JS
-          echo "== this branch"
-          npx eslint "{src,apps,libs,test}/**/*.ts" -f json -o /tmp/eslint-new.json || true
-          node /tmp/count.js /tmp/eslint-new.json
-          echo "== main before the upgrade (e8306e2)"
-          git fetch --depth=1 origin e8306e2c63f1ce67875ea48363e86b82ca08e0d9
-          git worktree add /tmp/old e8306e2c63f1ce67875ea48363e86b82ca08e0d9
-          cd /tmp/old
-          npm install --ignore-scripts --no-audit --no-fund
-          npx eslint "{src,apps,libs,test}/**/*.ts" -f json -o /tmp/eslint-old.json || true
-          node /tmp/count.js /tmp/eslint-old.json
-
-      - name: Image size (temporary)
-        run: |
-          docker build --target production -t rowt-server .
-          docker image ls rowt-server
-          docker image inspect rowt-server --format 'Size {{.Size}} bytes'
-
       # The e2e suite fills and changes this database; it is a throwaway service container.
       - name: End-to-end tests
         run: npm run test:e2e
