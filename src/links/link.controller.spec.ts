@@ -46,6 +46,7 @@ describe('LinkController', () => {
   } as unknown as LinkEntity;
 
   const mockLinkService = {
+    createLink: jest.fn(),
     findLinkById: jest.fn(),
     updateLink: jest.fn(),
     deleteLink: jest.fn(),
@@ -77,6 +78,81 @@ describe('LinkController', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('AuthenticateAndCreateLink (POST /link)', () => {
+    const mockReq = {
+      headers: { host: 'r-api.example.test' },
+    } as unknown as Request;
+
+    const validCreateDto = {
+      projectId: 'test-project-id',
+      apiKey: 'test-api-key',
+      url: 'https://example.com/target',
+    } as any;
+
+    it('returns the created short URL string unchanged on success', async () => {
+      mockProjectService.authorize.mockResolvedValue(true);
+      mockLinkService.createLink.mockResolvedValue('abc123');
+
+      const result = await controller.AuthenticateAndCreateLink(
+        validCreateDto,
+        mockReq,
+      );
+
+      expect(result).toBe('https://r-api.example.test/abc123');
+    });
+
+    it('throws 400 when body or projectId is missing instead of returning 201 text', async () => {
+      await expect(
+        controller.AuthenticateAndCreateLink(null as any, mockReq),
+      ).rejects.toThrow(
+        new HttpException('Invalid request - missing body', HttpStatus.BAD_REQUEST),
+      );
+
+      await expect(
+        controller.AuthenticateAndCreateLink(
+          { apiKey: 'test-api-key', url: 'https://example.com' } as any,
+          mockReq,
+        ),
+      ).rejects.toThrow(
+        new HttpException('Missing projectId', HttpStatus.BAD_REQUEST),
+      );
+      expect(mockProjectService.authorize).not.toHaveBeenCalled();
+    });
+
+    it('throws 403 when project authorization fails', async () => {
+      mockProjectService.authorize.mockResolvedValue(false);
+
+      await expect(
+        controller.AuthenticateAndCreateLink(validCreateDto, mockReq),
+      ).rejects.toThrow(
+        new HttpException('Unauthorized', HttpStatus.FORBIDDEN),
+      );
+    });
+
+    it('propagates HttpException and maps repository/DB errors to 4xx/5xx', async () => {
+      mockProjectService.authorize.mockResolvedValue(true);
+      mockLinkService.createLink.mockRejectedValueOnce(
+        new HttpException(
+          'Custom shortcode already exists. Please choose a different one.',
+          HttpStatus.BAD_REQUEST,
+        ),
+      );
+
+      await expect(
+        controller.AuthenticateAndCreateLink(validCreateDto, mockReq),
+      ).rejects.toThrow(HttpException);
+
+      mockLinkService.createLink.mockRejectedValueOnce(
+        new Error('database timeout'),
+      );
+      await expect(
+        controller.AuthenticateAndCreateLink(validCreateDto, mockReq),
+      ).rejects.toThrow(
+        new HttpException('database timeout', HttpStatus.INTERNAL_SERVER_ERROR),
+      );
+    });
   });
 
   describe('updateLink', () => {

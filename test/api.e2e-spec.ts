@@ -119,7 +119,7 @@ describe('rowt-server (end to end)', () => {
         url: 'https://example.com/other',
         customShortcode: code,
       })
-      .expect(201);
+      .expect(400);
     expect(again.text).toMatch(/already exists/i);
   });
 
@@ -131,7 +131,7 @@ describe('rowt-server (end to end)', () => {
         apiKey: '11111111-1111-4111-8111-111111111111',
         url: 'https://example.com/nope',
       })
-      .expect(201);
+      .expect(403);
     expect(res.text).toMatch(/unauthorized/i);
   });
 
@@ -246,8 +246,10 @@ describe('rowt-server (end to end)', () => {
       .send({ refresh_token: refreshToken, access_token: token })
       .expect(200);
     await request(http).get('/health').expect(200);
-    // Sign-out finishes its database work after it has answered; let it end before the app (and
-    // its database connection) is closed.
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    // Logout now awaits its DB work before responding; replaying the same token returns 404 cleanly.
+    await request(http)
+      .post('/auth/logout')
+      .send({ refresh_token: refreshToken, access_token: token })
+      .expect(404);
   });
 });

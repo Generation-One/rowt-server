@@ -242,9 +242,12 @@ export class AppRepositoryAdapter implements AppRepositoryPort {
         console.log(
           `User ${userId} has reached interaction limit ${tierInfo.allowances.interactions}`,
         );
-        // Still update click count, but don't store detailed interaction data
-        linkEntity.lifetimeClicks += 1;
-        await this.linkRepository.save(linkEntity);
+        // Still update click count atomically, but don't store detailed interaction data
+        await this.linkRepository.increment(
+          { id: data.shortCode },
+          'lifetimeClicks',
+          1,
+        );
         return;
       }
 
@@ -263,12 +266,13 @@ export class AppRepositoryAdapter implements AppRepositoryPort {
         device: userEnv.device ?? '',
       });
 
-      // Update link click count
-      linkEntity.lifetimeClicks += 1;
-
-      // Save both entities
+      // Update link click count atomically and persist the interaction
       await Promise.all([
-        this.linkRepository.save(linkEntity),
+        this.linkRepository.increment(
+          { id: data.shortCode },
+          'lifetimeClicks',
+          1,
+        ),
         this.interactionRepository.save(interactionEntity),
       ]);
 
@@ -291,11 +295,9 @@ export class AppRepositoryAdapter implements AppRepositoryPort {
       return link.url;
     }
 
-    const project = link.project;
-
-    const fallback = link.fallbackUrlOverride
-      ? link.fallbackUrlOverride
-      : link.project.fallbackUrl;
+    const fallback =
+      link.fallbackUrlOverride || link.project?.fallbackUrl || link.url;
+    const normalizedPath = link.url.startsWith('/') ? link.url.slice(1) : link.url;
 
     console.log('Opening app on user device');
     console.log(`Platform: ${os}`);
@@ -303,11 +305,23 @@ export class AppRepositoryAdapter implements AppRepositoryPort {
 
     // No need for try/catch here as we're just determining the URL
     if (os === 'ios' || device === 'iphone' || device === 'ipad') {
-      // Open app on iOS
-      return `${link.project.iosScheme}${link.url.slice(1)}`;
+      const iosScheme =
+        typeof link.project?.iosScheme === 'string'
+          ? link.project.iosScheme.trim()
+          : '';
+      if (!iosScheme) {
+        return fallback;
+      }
+      return `${iosScheme}${normalizedPath}`;
     } else if (os === 'android') {
-      // Open app on Android
-      return `${link.project.androidScheme}${link.url.slice(1)}`;
+      const androidScheme =
+        typeof link.project?.androidScheme === 'string'
+          ? link.project.androidScheme.trim()
+          : '';
+      if (!androidScheme) {
+        return fallback;
+      }
+      return `${androidScheme}${normalizedPath}`;
     } else {
       // If not iOS or Android, use fallback
       console.log('Opening fallback');

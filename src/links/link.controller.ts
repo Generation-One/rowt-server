@@ -28,7 +28,14 @@ export class LinkController {
   ) {
     try {
       if (!createLinkRequest) {
-        throw new Error('Invalid request - missing body');
+        throw new HttpException(
+          'Invalid request - missing body',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      if (!createLinkRequest.projectId) {
+        throw new HttpException('Missing projectId', HttpStatus.BAD_REQUEST);
       }
 
       const authorized = await this.projectService.authorize(
@@ -36,24 +43,44 @@ export class LinkController {
         createLinkRequest.apiKey,
       );
       if (!authorized) {
-        throw new Error('Unauthorized');
-      }
-
-      if (!createLinkRequest.projectId) {
-        throw new Error('Missing projectId');
+        throw new HttpException('Unauthorized', HttpStatus.FORBIDDEN);
       }
 
       const shortcode = await this.linkService.createLink(createLinkRequest);
 
       if (!shortcode) {
-        throw new Error('Failed to create link');
+        throw new HttpException(
+          'Failed to create link',
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
       }
 
-      const host = req.headers['host'];
+      const host = req.headers['host'] || '';
 
       return `${host.includes('localhost') ? '' : 'https://'}${host}/${shortcode}`;
     } catch (error) {
-      return error.message;
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      const message =
+        typeof error?.message === 'string' && error.message
+          ? error.message
+          : 'Internal server error';
+
+      if (/already exists/i.test(message)) {
+        throw new HttpException(message, HttpStatus.CONFLICT);
+      }
+      if (
+        /exceeds|maximum|missing|invalid/i.test(message)
+      ) {
+        throw new HttpException(message, HttpStatus.BAD_REQUEST);
+      }
+      if (/not found/i.test(message)) {
+        throw new HttpException(message, HttpStatus.NOT_FOUND);
+      }
+
+      throw new HttpException(message, HttpStatus.INTERNAL_SERVER_ERROR);
     }
   }
 

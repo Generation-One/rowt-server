@@ -2,11 +2,14 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
+  HttpException,
   NotFoundException,
   Post,
   Request,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDTO } from 'src/auth/dto/createUser.dto';
@@ -62,15 +65,30 @@ export class UsersController {
 
   @Post('delete')
   @HttpCode(200)
-  deleteUser(@Request() req, @Body() deleteUserDto: DeleteUserDTO) {
+  async deleteUser(@Request() req, @Body() deleteUserDto: DeleteUserDTO) {
+    const targetEmail =
+      typeof deleteUserDto?.email === 'string' ? deleteUserDto.email.trim() : '';
+
+    if (!targetEmail) {
+      throw new BadRequestException('Email is required');
+    }
+
+    if (!req?.user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
+    if (req.user.email !== targetEmail && req.user.role !== 'admin') {
+      throw new ForbiddenException('User not authorized to delete this user');
+    }
+
     try {
-      if (req.user.email !== deleteUserDto.email && req.user.role !== 'admin') {
-        throw new Error('User not authorized to delete this user');
-      }
-      this.usersService.deleteUser(req.user.email);
-      return `User with email ${req.user.email} deleted`;
+      await this.usersService.deleteUser(targetEmail);
+      return `User with email ${targetEmail} deleted`;
     } catch (error) {
-      return error;
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw new BadRequestException(error?.message || 'Unable to delete user');
     }
   }
 

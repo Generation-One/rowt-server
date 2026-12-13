@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -187,6 +188,10 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
   }
 
   async logout(refreshToken: string, access_token: string): Promise<boolean> {
+    if (typeof refreshToken !== 'string' || !refreshToken.trim()) {
+      throw new BadRequestException('Refresh token is required');
+    }
+
     try {
       const refreshTokenEntity = await this.refreshTokenRepository.findOne({
         where: { token: refreshToken },
@@ -195,15 +200,22 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
         throw new NotFoundException('Refresh token not found');
       }
       await this.refreshTokenRepository.remove(refreshTokenEntity);
-      // Blacklist the access token
-      const blacklistedToken = this.blacklistedTokenRepository.create({
-        token: access_token,
-        expiresAt: getExpirationDate(RowtConfig.accessTokenExpires),
-      });
-      await this.blacklistedTokenRepository.save(blacklistedToken);
+      // Blacklist the access token if provided
+      if (typeof access_token === 'string' && access_token.trim()) {
+        const blacklistedToken = this.blacklistedTokenRepository.create({
+          token: access_token,
+          expiresAt: getExpirationDate(RowtConfig.accessTokenExpires),
+        });
+        await this.blacklistedTokenRepository.save(blacklistedToken);
+      }
       return true;
     } catch (error) {
-      throw new BadRequestException('Unable to logout: ' + error);
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw new BadRequestException(
+        'Unable to logout: ' + (error?.message ?? error),
+      );
     }
   }
 

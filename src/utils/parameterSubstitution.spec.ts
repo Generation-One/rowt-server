@@ -106,6 +106,47 @@ describe('Parameter Substitution Utility', () => {
       expect(result.success).toBe(false);
       expect(result.errors[0]).toContain('contains invalid characters');
     });
+
+    it('should drop missing optional query placeholders cleanly on /m template', () => {
+      const template = 'https://the-local.one?k={{k}}&e={{e}}&c={{c}}';
+
+      // Hub QR sends k and e, omits c
+      const hubResult = substituteParameters(template, {
+        k: 'KEY123',
+        e: 'hub.local.test',
+      });
+      expect(hubResult.success).toBe(true);
+      expect(hubResult.result).toBe('https://the-local.one?k=KEY123&e=hub.local.test');
+
+      // Invitation sends c and k, omits e
+      const inviteResult = substituteParameters(template, {
+        c: 'invite',
+        k: 'KEY123',
+      });
+      expect(inviteResult.success).toBe(true);
+      expect(inviteResult.result).toBe('https://the-local.one?k=KEY123&c=invite');
+
+      // Opened with no query params drops entire query string cleanly
+      const emptyResult = substituteParameters(template, {});
+      expect(emptyResult.success).toBe(true);
+      expect(emptyResult.result).toBe('https://the-local.one');
+    });
+
+    it('should support explicit defaults and preserve static query parameters', () => {
+      const template = 'https://the-local.one?k={{k}}&src={{src=direct}}&v=1&c={{c}}';
+      const result = substituteParameters(template, { k: 'KEY123' });
+
+      expect(result.success).toBe(true);
+      expect(result.result).toBe('https://the-local.one?k=KEY123&src=direct&v=1');
+    });
+
+    it('should reject non-string parameter values safely', () => {
+      const template = 'https://the-local.one?k={{k}}';
+      const result = substituteParameters(template, { k: ['a', 'b'] as any });
+
+      expect(result.success).toBe(false);
+      expect(result.errors[0]).toContain('must be a string');
+    });
   });
 
   describe('extractQueryParameters', () => {

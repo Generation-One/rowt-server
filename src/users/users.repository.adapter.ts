@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { UserRepositoryPort } from './users.repository.port';
 import { UserEntity } from './user.entity';
@@ -94,17 +96,31 @@ export class UserRepositoryAdapter implements UserRepositoryPort {
   }
 
   async deleteUser(email: string): Promise<UserEntity> {
+    if (typeof email !== 'string' || !email.trim()) {
+      throw new BadRequestException('Email is required');
+    }
+
     try {
       const userToDelete = await this.userRepository.findOne({
-        where: { email: email },
+        where: { email: email.trim() },
       });
       if (!userToDelete) {
-        throw new Error('User not found');
+        throw new NotFoundException('User not found');
       }
       const deletedUser = await this.userRepository.remove(userToDelete);
       return deletedUser;
-    } catch (error) {
-      throw new Error('Unable to delete user: ' + error);
+    } catch (error: any) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      const dbCode = error?.code ?? error?.driverError?.code;
+      const message = typeof error?.message === 'string' ? error.message : String(error);
+      if (dbCode === '23503' || /foreign key constraint/i.test(message)) {
+        throw new ConflictException(
+          'Cannot delete user with existing related records',
+        );
+      }
+      throw new BadRequestException('Unable to delete user: ' + message);
     }
   }
 

@@ -105,31 +105,53 @@ export class CleanupService {
         linkExtensionDate.getDate() - RowtConfig.link_extension_days,
       );
 
-      // Cleanup expired interactions - using prepared statement
-      const interactionResult = await this.interactionRepository.query(
-        `DELETE FROM interactions WHERE timestamp < $1`,
-        [interactionExpirationDate],
-      );
+      await this.linkRepository.manager.transaction(async (manager) => {
+        // 1. Delete interactions older than the interaction retention window
+        const interactionResult = await manager.query(
+          `DELETE FROM interactions WHERE timestamp < $1`,
+          [interactionExpirationDate],
+        );
 
-      this.logger.log(
-        `Deleted ${interactionResult[1] || 0} expired interactions`,
-      );
+        this.logger.log(
+          `Deleted ${interactionResult?.[1] || 0} expired interactions`,
+        );
 
-      // Cleanup expired links with no recent interactions - using prepared statement
-      // Note: We're using direct SQL with parameters since TypeORM's DeleteQueryBuilder
-      // doesn't support subquery properly
-      const linkResult = await this.linkRepository.query(
-        `DELETE FROM links 
-         WHERE created_at < $1
-         AND NOT EXISTS (
-           SELECT 1 FROM interactions i 
-           WHERE i.link_id = links.id 
-           AND i.timestamp > $2
-         )`,
-        [linkExpirationDate, linkExtensionDate],
-      );
+        // 2. Delete remaining child interactions belonging to expired links
+        //    (e.g. visits between link_extension_days and interaction_expiration_days)
+        //    before deleting parent links so the FK constraint is never violated.
+        const childInteractionResult = await manager.query(
+          `DELETE FROM interactions
+           WHERE link_id IN (
+             SELECT id FROM links
+             WHERE created_at < $1
+             AND NOT EXISTS (
+               SELECT 1 FROM interactions i
+               WHERE i.link_id = links.id
+               AND i.timestamp > $2
+             )
+           )`,
+          [linkExpirationDate, linkExtensionDate],
+        );
 
-      this.logger.log(`Deleted ${linkResult[1] || 0} expired links`);
+        this.logger.log(
+          `Deleted ${childInteractionResult?.[1] || 0} child interactions for expired links`,
+        );
+
+        // 3. Delete expired links with no recent interactions
+        const linkResult = await manager.query(
+          `DELETE FROM links 
+           WHERE created_at < $1
+           AND NOT EXISTS (
+             SELECT 1 FROM interactions i 
+             WHERE i.link_id = links.id 
+             AND i.timestamp > $2
+           )`,
+          [linkExpirationDate, linkExtensionDate],
+        );
+
+        this.logger.log(`Deleted ${linkResult?.[1] || 0} expired links`);
+      });
+
       this.logger.log('Optimized cleanup completed successfully');
     } catch (error) {
       this.logger.error('Error during optimized cleanup:', error);
