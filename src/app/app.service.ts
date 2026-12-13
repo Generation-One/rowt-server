@@ -24,9 +24,10 @@ export class AppService {
   }
 
   openAppOnUserDevice(link: LinkEntity, userAgent: string, queryParams?: Record<string, string>): string {
-    // If the link is parameterized and we have query parameters, substitute them
-    if (link.isParameterized && queryParams && Object.keys(queryParams).length > 0) {
-      const substitutionResult = substituteParameters(link.url, queryParams);
+    // If the link is parameterized, always run substitution so optional query
+    // placeholders are cleanly dropped even when no query parameters are supplied.
+    if (link.isParameterized) {
+      const substitutionResult = substituteParameters(link.url, queryParams ?? {});
 
       if (!substitutionResult.success) {
         console.error('Parameter substitution failed:', substitutionResult.errors);
@@ -43,7 +44,7 @@ export class AppService {
       return this.appRepository.openAppOnUserDevice(substitutedLink, userAgent);
     }
 
-    // For non-parameterized links or when no parameters provided, use original logic
+    // For non-parameterized links, use original logic
     return this.appRepository.openAppOnUserDevice(link, userAgent);
   }
 }

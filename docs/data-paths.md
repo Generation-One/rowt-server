@@ -92,21 +92,20 @@ or a hub address is. What the app does with the address is decided in the app (s
 1. `AppService.findLinkByShortCode` loads the link with its project. No link: a redirect to
    `./error` (the code asks for 307, Express sends 302; **ran**).
 2. The visit is written in the background (`logInteraction`, `app.repository.adapter.ts:206`; errors
-   are swallowed): one `interactions` row (country, referer, browser, OS, device) and
-   `lifetime_clicks + 1`. **No IP address is stored.** The country comes from the `timezone` or
+   are swallowed): one `interactions` row (country, referer, browser, OS, device) and an atomic
+   `lifetime_clicks + 1` increment. **No IP address is stored.** The country comes from the `timezone` or
    `x-timezone` header and `accept-language` (`getCountry`), not from the address.
-3. `AppService.openAppOnUserDevice` fills `{{name}}` from the query (`app.service.ts:29`). If the
-   link is a template and substitution fails, or the query is empty, the page still gets the
-   **unfilled** template (**ran:** `{{k}}` appeared literally in the page when `/m` was opened with
-   no query). Substitution fails when any placeholder is missing. The `/m` template has `k`, `e`
-   and `c`; the hub's links carry `k` and `e` and the app's invitations `c` and `k`, so on a computer
-   each reaches the unfilled target (**ran**, the function called with that template: "Missing
-   required parameters"; the live template was not checked).
+3. `AppService.openAppOnUserDevice` fills `{{name}}` from the query (`app.service.ts:29`).
+   Query-string placeholders (such as `{{k}}`, `{{e}}`, `{{c}}` on `/m`) are optional: missing or empty
+   query placeholders are dropped cleanly (or resolved via `{{name=default}}`), while path/host
+   placeholders remain required unless marked optional (`{{name?}}`). If substitution fails (for
+   example, invalid characters or a missing required path placeholder), the page falls back to the
+   original link URL.
 4. Store or target (`app.controller.ts:166` to `:205`): an `http(s)` target on a phone whose project
    has the store id goes straight to the App Store or Play Store (**ran** for an iPhone and an
    Android user agent); anything else tries the app scheme, then falls back after 1 to 2 seconds.
-   A project with no `ios_scheme` or `android_scheme` set turns a custom-scheme link into text
-   starting `null` (**ran**).
+   If a project has no `ios_scheme` or `android_scheme` set, `openAppOnUserDevice` falls back to
+   `fallbackUrlOverride` / `project.fallbackUrl` instead of prefixing `"null"`.
 
 Normally, opening a link with the app installed does not reach this code: the phone opens the app
 itself because the app's declared domain and path match (section 3; **read**, not tried on a phone).
@@ -136,17 +135,13 @@ dashboard or by code that talks to the API outside these repos. How the live lin
 ## 4. What the server keeps and deletes
 
 - `CleanupScheduler.handleCleanup` (`src/cleanup/cleanup.scheduler.ts:13`) runs
-  `CleanupService.cleanupExpiredDataOptimized` at 02:00 server time (`src/rowtconfig.ts`). It deletes
-  `interactions` older than 90 days, then `links` created more than 400 days ago that have **no
-  interaction in the last 32 days** (`src/cleanup/cleanup.service.ts:110`, `:122`). **Ran:** a
-  400-day-old link with no visits was deleted; a new one was kept.
+  `CleanupService.cleanupExpiredDataOptimized` at 02:00 server time (`src/rowtconfig.ts`). Inside a
+  single transaction, it deletes `interactions` older than 90 days, then remaining child
+  `interactions` belonging to expired links, then `links` created more than 400 days ago that have
+  **no interaction in the last 32 days** (`src/cleanup/cleanup.service.ts`).
 - **A printed link is not exempt.** Visits are counted when someone reaches the server (section 2),
   which people with the app mostly do not, so an old link used only by people who have the app can be
   deleted. Check the oldest links' `created_at` before relying on one.
-- **Ran:** if an old link has visits that are between 32 and 90 days old, the link delete fails on
-  the foreign key from `interactions` and the run stops with an error (the manual trigger answered
-  500). The visits older than 90 days were deleted just before, in the same run, so only the links
-  stay; such a link goes in a later run, once its last visit is older than 90 days.
 - `POST /cleanup/trigger` runs the same job; one call per 30 minutes (`cleanup.controller.ts:10`).
 - Expired sign-in tokens are removed every 12 hours (`TokenCleanupService`,
   `src/tokenCleanup/tokenCleanup.service.ts:20`) and at random on about 1 request in 100
