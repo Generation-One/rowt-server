@@ -126,8 +126,10 @@ Access tokens last an hour, refresh tokens seven days (`src/rowtconfig.ts`). `PO
 with the short URL as plain text (`https://<host>/<code>`; no `https://` when the host is
 `localhost`). Errors from it come back as plain text with status 201, not as an HTTP error.
 
-Rate limits are per client address (`ThrottlerGuard`'s default tracker is `req.ip`): 30 requests a
-minute by default, 10 a minute on `GET /:shortCode`, 100 on `/.well-known/*` and `/error`, 5 on
+Rate limits count by the address the server sees (`ThrottlerGuard`'s default tracker is `req.ip`).
+Behind a reverse proxy that is the proxy's address, because Express's `trust proxy` is not set, so
+all visitors share one allowance (**read**). Requests a minute: 30 by default, 600 on
+`GET /:shortCode` (high because it is shared), 100 on `/.well-known/*` and `/error`, 5 on
 `/auth/login`.
 
 ## Background job

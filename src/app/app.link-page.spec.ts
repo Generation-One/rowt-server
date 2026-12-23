@@ -3,12 +3,15 @@
  * and repository adapter. Only the database is stood in for.
  */
 import { INestApplication } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { format } from 'util';
 import { AppController } from './app.controller';
 import { AppRepositoryAdapter } from './app.repository.adapter';
 import { AppService } from './app.service';
+import RowtConfig from 'src/rowtconfig';
 import { WellKnownService } from 'src/well-known/well-known.service';
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile';
@@ -54,8 +57,11 @@ describe('the page a followed link returns', () => {
       save: jest.fn(async (saved) => saved),
     };
     const moduleRef = await Test.createTestingModule({
+      // The rate limit as AppModule sets it up
+      imports: [ThrottlerModule.forRoot({ throttlers: RowtConfig.rate_limit_defaults })],
       controllers: [AppController],
       providers: [
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
         AppService,
         { provide: WellKnownService, useValue: {} },
         {
@@ -193,6 +199,20 @@ describe('the page a followed link returns', () => {
     expect(page).toContain('const directRedirectUrl = null;');
     expect(page).toContain(`https://example.com/m?k=${RESTAURANT_ID}&e=${ADDRESS}`);
     expect(page).not.toContain('play.google.com');
+  });
+
+  it('gives everybody their page in a busy minute', async () => {
+    // One address, as behind the reverse proxy. More than the 10 a minute this
+    // route once had, and more than the 30 of a route with no limit of its own.
+    const answers: number[] = [];
+    for (let visit = 0; visit < 40; visit++) {
+      const res = await request(app.getHttpServer())
+        .get(`/m?i=${CODE}`)
+        .set('User-Agent', ANDROID);
+      answers.push(res.status);
+    }
+
+    expect(answers).toEqual(Array(40).fill(200));
   });
 
   it('records the visit as before', async () => {

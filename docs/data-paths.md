@@ -67,7 +67,7 @@ A dash means the code does no further check.
 
 | Route | Sign-in needed | Other check (function) | Notes |
 |---|---|---|---|
-| `GET /:shortCode` | no (`@Public`, `app.controller.ts:107`) | — | 10 a minute per client address (line 108). Logs a visit |
+| `GET /:shortCode` | no (`@Public` on `AppController.getLink`) | — | 600 a minute, shared by all visitors behind a reverse proxy (technical.md, "The API"). Logs a visit |
 | `GET /.well-known/:filename` | no | serves only files with `enabled = true` (`findEnabledByFilename`, `well-known.repository.adapter.ts:53`) | 100 a minute |
 | `POST /link` (create) | no (`@Public`, `link.controller.ts:23`) | `ProjectService.authorize(projectId, apiKey)` (line 34); reserved short codes refused (`LinkService.createLink`, `link.service.ts:27`) | Answers with the new link as plain text, and an error also as plain text with status 201 (line 56) |
 | `PUT /link/:id`, `DELETE /link/:id` | no (`@Public`, lines 97 and 176) | the link is found by its code, then `authorize(<that link's project id>, <apiKey from the body>)` (lines 119 and 198) | A link's code is public (it is in the URL) |

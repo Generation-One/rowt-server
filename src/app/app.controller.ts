@@ -106,7 +106,9 @@ export class AppController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  // Behind the reverse proxy all visitors count as one address, so this is the
+  // allowance for everybody together, not for one person.
+  @Throttle({ default: { limit: 600, ttl: 60000 } })
   @Get(':shortCode') // Main redirection logic to the link
   async getLink(
     @Param('shortCode') shortCode: string,
