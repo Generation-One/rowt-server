@@ -16,6 +16,7 @@ import { Public } from 'src/auth/public.guard';
 import { Throttle } from '@nestjs/throttler';
 import { readHtmlFile } from 'src/utils/readHtmlFile';
 import { getCountry } from 'src/utils/getCountry';
+import { buildPlayReferrer } from 'src/utils/playReferrer';
 import { generateMetaTags } from './app.model';
 import { CreateLinkDTO } from 'src/links/dto/createLink.dto';
 import { WellKnownService } from 'src/well-known/well-known.service';
@@ -186,6 +187,14 @@ export class AppController {
 
       if (isAndroid && link.project.playstoreId) {
         playStoreUrl = `https://play.google.com/store/apps/details?id=${this.escapeHtml(link.project.playstoreId)}`;
+
+        // Carry the restaurant and the code through the install. This address goes
+        // into the page's script, where HTML entities are not decoded: a plain `&`,
+        // and the value percent-encoded as a whole.
+        const referrer = buildPlayReferrer(queryParams);
+        if (referrer) {
+          playStoreUrl += `&referrer=${encodeURIComponent(referrer)}`;
+        }
       }
 
       // Determine what to do based on URL type and platform

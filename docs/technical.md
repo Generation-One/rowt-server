@@ -244,15 +244,15 @@ health check on `/health`. It copies `.env.example` in as `.env`; real values mu
 environment, which wins.
 
 **How Local deploys it:** Radiate, Local's deployment tool (`G1.Radiate`, service definition
-`Servers/DockerRowtServer.cs` in the `Pack1` deployments), clones this repo's `main` branch, builds
-the `Dockerfile`, and runs it beside its own `postgres:17-alpine` container behind Traefik on the
-public domain. Radiate sets `ROWT_TENANT_MODE=single-tenant`, `ROWT_DB_TYPE=postgres`,
-`ROWT_DB_SSL=false`, `ROWT_DB_SYNC=true` and the admin email, password and id from its settings for
-that service; the container listens on 3000 behind Traefik. **Merging to `main` is what the next
-deploy picks up**, so `main` should always be deployable. Every container Radiate starts gets the
-restart policy `unless-stopped` (`G1.Radiate`, `src/G1.Radiate.Docker/DockerDeploy.cs:109`), so a
-server process that exits is started again by Docker. Nothing here is a release step: a deploy is
-Radiate rebuilding from `main`, and live releases wait for Frank.
+`Servers/DockerRowtServer.cs` in the `Pack1` deployments), clones this repo, checks out the highest
+`v` tag without a hyphen, builds the `Dockerfile`, and runs it beside its own `postgres:17-alpine`
+container behind Traefik on the public domain. Radiate sets `ROWT_TENANT_MODE=single-tenant`,
+`ROWT_DB_TYPE=postgres`, `ROWT_DB_SSL=false`, `ROWT_DB_SYNC=true` and the admin email, password and
+id from its settings for that service; the container listens on 3000 behind Traefik. **Merging to
+`main` publishes nothing: a deploy builds the newest version tag.** Every container Radiate starts
+gets the restart policy `unless-stopped` (`G1.Radiate`,
+`src/G1.Radiate.Docker/DockerDeploy.cs:109`), so a server process that exits is started again by
+Docker. A release is a new tag followed by a deploy, and live releases wait for Frank.
 
 The compose files, `deploy.sh`/`deploy.bat`, `start.sh`/`start.bat`, `validate-deployment.sh` and
 `test-standalone.sh` come from the upstream fork's own Docker set-up and are not how Local deploys.

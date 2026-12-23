@@ -47,8 +47,8 @@ the link that brought it whether Rowt is up or not: the store address carries no
 
 **Where it runs.** One instance, with its own PostgreSQL, deployed by Local's deployment tool
 (Radiate, in `G1.Radiate`) on one of Local's servers, behind Traefik. Radiate builds the Docker image
-from this repo's `main` branch. There is no other environment: development and test builds of the
-apps use the same server, with their own paths.
+from this repo's highest version tag (not from `main`). There is no other environment: development and
+test builds of the apps use the same server, with their own paths.
 
 **State.** Live and in use. Local runs it in single-tenant mode (one admin account). The
 multi-tenant and Stripe subscription parts of upstream Rowt are still in the code but unused.

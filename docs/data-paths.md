@@ -102,11 +102,14 @@ or a hub address is. What the app does with the address is decided in the app (s
    and `c`; the hub's links carry `k` and `e` and the app's invitations `c` and `k`, so on a computer
    each reaches the unfilled target (**ran**, the function called with that template: "Missing
    required parameters"; the live template was not checked).
-4. Store or target (`app.controller.ts:166` to `:205`): an `http(s)` target on a phone whose project
+4. Store or target (`app.controller.ts`, `getLink`): an `http(s)` target on a phone whose project
    has the store id goes straight to the App Store or Play Store (**ran** for an iPhone and an
    Android user agent); anything else tries the app scheme, then falls back after 1 to 2 seconds.
    A project with no `ios_scheme` or `android_scheme` set turns a custom-scheme link into text
-   starting `null` (**ran**).
+   starting `null` (**ran**). The Play Store address of a customer link also carries the restaurant
+   and the invite code in `referrer` (`src/utils/playReferrer.ts`; **read**, the table and a worked
+   example are in the `rowt-server-link-contract` skill). The server's log gets no request headers
+   and no visitor's address (**read**).
 
 Normally, opening a link with the app installed does not reach this code: the phone opens the app
 itself because the app's declared domain and path match (section 3; **read**, not tried on a phone).
