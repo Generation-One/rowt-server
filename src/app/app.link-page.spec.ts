@@ -5,6 +5,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { format } from 'util';
 import { AppController } from './app.controller';
 import { AppRepositoryAdapter } from './app.repository.adapter';
 import { AppService } from './app.service';
@@ -39,6 +40,8 @@ const link = {
 
 describe('the page a followed link returns', () => {
   let app: INestApplication;
+  let logged: string[];
+  let consoleSpies: Array<{ mockRestore: () => void }>;
   const visits = {
     create: jest.fn((visit) => visit),
     save: jest.fn(async (visit) => visit),
@@ -75,12 +78,17 @@ describe('the page a followed link returns', () => {
   });
 
   beforeEach(() => {
+    logged = [];
     visits.create.mockClear();
-    jest.spyOn(console, 'log').mockImplementation(() => {});
+    consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+      jest.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+        logged.push(format(...args));
+      }),
+    );
   });
 
   afterEach(() => {
-    jest.spyOn(console, 'log').mockRestore();
+    consoleSpies.forEach((spy) => spy.mockRestore());
   });
 
   const follow = async (query: string, userAgent: string) => {
@@ -198,5 +206,49 @@ describe('the page a followed link returns', () => {
     expect(visits.create).toHaveBeenCalledWith(
       expect.objectContaining({ link: { id: 'm' }, referer: 'https://example.org/page' }),
     );
+  });
+
+  it("logs no full headers and no visitor's address", async () => {
+    await request(app.getHttpServer())
+      .get(`/m?k=${RESTAURANT_ID}&e=${ADDRESS}&i=${CODE}`)
+      .set('User-Agent', ANDROID)
+      .set('X-Forwarded-For', '203.0.113.77')
+      .set('X-Real-IP', '198.51.100.23')
+      .expect(200);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const log = logged.join('\n');
+    expect(log).toContain('Redirecting to:');
+    expect(log).not.toContain('203.0.113.77');
+    expect(log).not.toContain('198.51.100.23');
+    expect(log).not.toContain('user-agent');
+    expect(log).not.toContain(RESTAURANT_ID);
+    expect(log).not.toContain(CODE);
+  });
+
+  it('logs none of the header values it reads', async () => {
+    const headers = [
+      { 'Accept-Language': 'en-GB', Referer: 'https://example.org/came-from' },
+      { 'X-Timezone': 'Europe/Malta' },
+    ];
+    for (const set of headers) {
+      await request(app.getHttpServer())
+        .get(`/m?i=${CODE}`)
+        .set('User-Agent', ANDROID)
+        .set(set)
+        .expect(200);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    const log = logged.join('\n');
+    expect(log).not.toContain('en-GB');
+    expect(log).not.toContain('came-from');
+    expect(log).not.toContain('Europe/Malta');
+  });
+
+  it("does not log the link's project record", async () => {
+    await follow(`?i=${CODE}`, ANDROID);
+
+    expect(logged.join('\n')).not.toContain('com.example.app');
   });
 });

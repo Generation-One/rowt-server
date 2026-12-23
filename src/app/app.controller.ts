@@ -122,17 +122,11 @@ export class AppController {
         console.error('Link not found:', shortCode);
         return response.status(307).redirect('./error');
       }
-      console.log('link project:', link.project);
-
       if (!link.project) {
         console.error('Link project not found:', shortCode);
         return response.status(307).redirect('./error');
       }
 
-      console.log('All headers:', request.headers);
-      console.log(`language code: ${request.headers['accept-language']}`);
-      console.log(`request timezone: ${request.headers['timezone']}`);
-      console.log(`x-timezone: ${request.headers['x-timezone']}`);
       const timezone =
         request.headers['timezone'] ||
         (request.headers['x-timezone'] as string) ||
