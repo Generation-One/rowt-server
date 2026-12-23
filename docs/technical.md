@@ -126,8 +126,10 @@ Access tokens last an hour, refresh tokens seven days (`src/rowtconfig.ts`). `PO
 with the short URL as plain text (`https://<host>/<code>`; no `https://` when the host is
 `localhost`). Errors from it come back as plain text with status 201, not as an HTTP error.
 
-Rate limits are per client address (`ThrottlerGuard`'s default tracker is `req.ip`): 30 requests a
-minute by default, 10 a minute on `GET /:shortCode`, 100 on `/.well-known/*` and `/error`, 5 on
+Rate limits count by the address the server sees (`ThrottlerGuard`'s default tracker is `req.ip`).
+Behind a reverse proxy that is the proxy's address, because Express's `trust proxy` is not set, so
+all visitors share one allowance (**read**). Requests a minute: 30 by default, 600 on
+`GET /:shortCode` (high because it is shared), 100 on `/.well-known/*` and `/error`, 5 on
 `/auth/login`.
 
 ## Background job
@@ -187,8 +189,8 @@ npx eslint "{src,apps,libs,test}/**/*.ts"   # lint without changing files
 | lint, as above | **fails: about 500 errors**, mostly Prettier formatting and unsafe-`any` rules; the count is about the same as before the upgrade |
 
 `npm run lint` runs ESLint **with `--fix`**, so it rewrites files; use the command above to look
-only. The unit tests cover the link and project controllers, the link repository, custom short
-codes, parameter substitution and the `.well-known` module. The e2e suite (`test/api.e2e-spec.ts`)
+only. The unit tests cover the page a followed link returns, the link and project controllers, the
+link repository, custom short codes, parameter substitution and the `.well-known` module. The e2e suite (`test/api.e2e-spec.ts`)
 starts the whole server on a real PostgreSQL and checks sign-in, projects, creating, following,
 editing and deleting links (on a computer and on an Android phone), `.well-known` files and token
 refresh. It fills and changes the database it is given, so it has no default: it stops with a
@@ -244,15 +246,15 @@ health check on `/health`. It copies `.env.example` in as `.env`; real values mu
 environment, which wins.
 
 **How Local deploys it:** Radiate, Local's deployment tool (`G1.Radiate`, service definition
-`Servers/DockerRowtServer.cs` in the `Pack1` deployments), clones this repo's `main` branch, builds
-the `Dockerfile`, and runs it beside its own `postgres:17-alpine` container behind Traefik on the
-public domain. Radiate sets `ROWT_TENANT_MODE=single-tenant`, `ROWT_DB_TYPE=postgres`,
-`ROWT_DB_SSL=false`, `ROWT_DB_SYNC=true` and the admin email, password and id from its settings for
-that service; the container listens on 3000 behind Traefik. **Merging to `main` is what the next
-deploy picks up**, so `main` should always be deployable. Every container Radiate starts gets the
-restart policy `unless-stopped` (`G1.Radiate`, `src/G1.Radiate.Docker/DockerDeploy.cs:109`), so a
-server process that exits is started again by Docker. Nothing here is a release step: a deploy is
-Radiate rebuilding from `main`, and live releases wait for Frank.
+`Servers/DockerRowtServer.cs` in the `Pack1` deployments), clones this repo, checks out the highest
+`v` tag without a hyphen, builds the `Dockerfile`, and runs it beside its own `postgres:17-alpine`
+container behind Traefik on the public domain. Radiate sets `ROWT_TENANT_MODE=single-tenant`,
+`ROWT_DB_TYPE=postgres`, `ROWT_DB_SSL=false`, `ROWT_DB_SYNC=true` and the admin email, password and
+id from its settings for that service; the container listens on 3000 behind Traefik. **Merging to
+`main` publishes nothing: a deploy builds the newest version tag.** Every container Radiate starts
+gets the restart policy `unless-stopped` (`G1.Radiate`,
+`src/G1.Radiate.Docker/DockerDeploy.cs:109`), so a server process that exits is started again by
+Docker. A release is a new tag followed by a deploy, and live releases wait for Frank.
 
 The compose files, `deploy.sh`/`deploy.bat`, `start.sh`/`start.bat`, `validate-deployment.sh` and
 `test-standalone.sh` come from the upstream fork's own Docker set-up and are not how Local deploys.
