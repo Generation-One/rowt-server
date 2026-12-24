@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  HttpException,
   Inject,
   Post,
   Request,
@@ -58,18 +59,28 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(200)
-  async logout(@Body() body: { refresh_token: string; access_token: string }) {
-    if (!body?.refresh_token && !body?.access_token) {
-      console.error('Refresh token or access token is required');
-      throw new BadRequestException(
-        'Refresh token and access token are required',
-      );
+  async logout(
+    @Body() body: { refresh_token?: string; access_token?: string },
+  ) {
+    const refreshToken =
+      typeof body?.refresh_token === 'string' ? body.refresh_token.trim() : '';
+    const accessToken =
+      typeof body?.access_token === 'string' ? body.access_token.trim() : '';
+
+    if (!refreshToken) {
+      throw new BadRequestException('Refresh token is required');
     }
+
     try {
-      this.authService.logout(body.refresh_token, body.access_token);
+      await this.authService.logout(refreshToken, accessToken);
       return { message: 'Logout successful' };
     } catch (error) {
-      throw new BadRequestException(error.message);
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Unable to logout',
+      );
     }
   }
 

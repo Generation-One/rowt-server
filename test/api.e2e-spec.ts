@@ -246,8 +246,10 @@ describe('rowt-server (end to end)', () => {
       .send({ refresh_token: refreshToken, access_token: token })
       .expect(200);
     await request(http).get('/health').expect(200);
-    // Sign-out finishes its database work after it has answered; let it end before the app (and
-    // its database connection) is closed.
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    // Sign-out completes its database work before responding; repeating it returns 404.
+    await request(http)
+      .post('/auth/logout')
+      .send({ refresh_token: refreshToken, access_token: token })
+      .expect(404);
   });
 });
