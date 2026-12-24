@@ -48,8 +48,8 @@ lists this repo but does not run it yet.
   branch and open a pull request. Tags and deploys need the project's say-so.
 - **CI** (`.github/workflows/ci.yml`, GitHub-hosted) runs on every pull request and on `main`: install,
   type check, build, unit tests, the e2e suite against a PostgreSQL service container, and the
-  migrations. Run the same locally and say in the pull request what you ran. Sign-in and clean-up
-  have no unit tests (the e2e suite covers the main paths), so also say how you proved a change.
+  migrations. Run the same locally and say in the pull request what you ran. Clean-up has no unit
+  tests (the e2e suite covers the main paths), so also say how you proved a change.
 - **Tables follow the entities** (`synchronize` is on in production). Adding a column changes the
   live database at the next start; renaming or removing one can lose data. Say so in the pull
   request. The migration scripts (`npm run migration:*`) work, but no migration files are

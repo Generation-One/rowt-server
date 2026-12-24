@@ -28,7 +28,6 @@ export class AuthService {
   }
 
   async login(user: any) {
-    console.log('login:', user);
     try {
       return this.authRepository.login(user);
     } catch (error) {
