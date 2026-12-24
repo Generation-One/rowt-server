@@ -1,6 +1,7 @@
 import {
   ExecutionContext,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -74,9 +75,18 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     const accessToken = authorization.split(' ')[1];
 
     // Check if the token is blacklisted
-    const isBlacklisted = await this.blacklistedTokenRepository.findOne({
-      where: { token: accessToken },
-    });
+    let isBlacklisted: BlacklistedTokenEntity | null;
+    try {
+      isBlacklisted = await this.blacklistedTokenRepository.findOne({
+        where: { token: accessToken },
+      });
+    } catch (error) {
+      console.error(
+        'Error checking token status:',
+        error instanceof Error ? error.message : 'Unknown error',
+      );
+      throw new ServiceUnavailableException('Unable to verify token');
+    }
 
     if (isBlacklisted) {
       throw new UnauthorizedException('Token is blacklisted');

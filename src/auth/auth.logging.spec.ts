@@ -5,14 +5,17 @@
  */
 import { randomBytes } from 'crypto';
 import { INestApplication, Logger } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { format } from 'util';
 import { Repository } from 'typeorm';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthRepositoryAdapter } from './auth.repository.adapter';
+import { JwtAuthGuard } from './tokens/jwt-auth.guard';
 import { RefreshTokenEntity } from './tokens/entities/refresh-token.entity';
 import { BlacklistedTokenEntity } from './tokens/entities/blacklisted-token.entity';
 import { UsersService } from '../users/users.service';
@@ -408,5 +411,49 @@ describe('Auth logging', () => {
     expect(log).not.toContain(refreshToken);
     expect(log).not.toContain(accessToken);
     expect(log).not.toContain(unknownRefresh);
+  });
+
+  it('does not log the Bearer token when token blacklist lookup fails', async () => {
+    const bearerToken = randomValue('bearer');
+    const queryError = Object.assign(new Error('database connection error'), {
+      query: 'SELECT * FROM blacklisted_tokens WHERE token = $1',
+      parameters: [bearerToken],
+    });
+
+    const guardBlacklistRepo = {
+      findOne: jest.fn(() => Promise.reject(queryError)),
+      delete: jest.fn(() => Promise.resolve({ affected: 0 })),
+    };
+
+    const guardModuleRef = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [
+        { provide: AuthService, useValue: service },
+        {
+          provide: getRepositoryToken(BlacklistedTokenEntity),
+          useValue: guardBlacklistRepo,
+        },
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+      ],
+    }).compile();
+
+    const guardApp = guardModuleRef.createNestApplication();
+    await guardApp.init();
+    logged = [];
+
+    try {
+      const guardServer = guardApp.getHttpServer() as Parameters<
+        typeof request
+      >[0];
+      const res = await request(guardServer)
+        .get('/auth/profile')
+        .set('Authorization', `Bearer ${bearerToken}`);
+
+      const log = logged.join('\n');
+      expect(log).not.toContain(bearerToken);
+      expect(res.status).toBe(503);
+    } finally {
+      await guardApp.close();
+    }
   });
 });
