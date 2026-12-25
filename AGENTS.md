@@ -28,7 +28,7 @@ Read data-paths before touching sign-in, a route, or a link path.
 npm ci
 npm run build                               # nest build -> dist/
 npm run typecheck                           # tsc --noEmit; must pass
-npm test                                    # Jest; must pass (71 tests today)
+npm test                                    # Jest; must pass
 npm run test:e2e                            # whole server; needs ROWT_E2E_DATABASE_URL = a throwaway PostgreSQL (docs/technical.md)
 npx eslint "{src,apps,libs,test}/**/*.ts"   # lint, read-only; ~500 old errors today, don't add to them
 npm run start:prod                          # needs a PostgreSQL and the variables in docs/technical.md
@@ -43,14 +43,13 @@ lists this repo but does not run it yet.
 
 ## Rules
 
-- **`main` is what production runs.** Local's deployment tool builds the live server straight from
-  `main`. Work on a branch, open a pull request, and only merge what is ready to go live. Deploys
-  need the project's say-so.
+- **The live server is built from the highest `v` tag without a hyphen, not from `main`.** Merging
+  publishes nothing; a new tag does, at the next deploy of Local's deployment tool. Work on a
+  branch and open a pull request. Tags and deploys need the project's say-so.
 - **CI** (`.github/workflows/ci.yml`, GitHub-hosted) runs on every pull request and on `main`: install,
   type check, build, unit tests, the e2e suite against a PostgreSQL service container, and the
-  migrations. Run the same locally and say in the pull request what you ran. The redirect page,
-  sign-in and clean-up have no unit tests (the e2e suite covers the main paths), so also say how
-  you proved a change.
+  migrations. Run the same locally and say in the pull request what you ran. Clean-up has no unit
+  tests (the e2e suite covers the main paths), so also say how you proved a change.
 - **Tables follow the entities** (`synchronize` is on in production). Adding a column changes the
   live database at the next start; renaming or removing one can lose data. Say so in the pull
   request. The migration scripts (`npm run migration:*`) work, but no migration files are

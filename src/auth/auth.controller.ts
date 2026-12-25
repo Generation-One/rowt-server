@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  HttpException,
   Inject,
   Post,
   Request,
@@ -42,7 +43,6 @@ export class AuthController {
       const loginResponse = await this.authService.login(userFromDb);
       const tokensToIssue = loginResponse.tokens;
 
-      console.log('loginResponse', loginResponse);
       return {
         tokens: {
           access_token: tokensToIssue.access_token,
@@ -58,18 +58,28 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(200)
-  async logout(@Body() body: { refresh_token: string; access_token: string }) {
-    if (!body?.refresh_token && !body?.access_token) {
-      console.error('Refresh token or access token is required');
-      throw new BadRequestException(
-        'Refresh token and access token are required',
-      );
+  async logout(
+    @Body() body: { refresh_token?: string; access_token?: string },
+  ) {
+    const refreshToken =
+      typeof body?.refresh_token === 'string' ? body.refresh_token.trim() : '';
+    const accessToken =
+      typeof body?.access_token === 'string' ? body.access_token.trim() : '';
+
+    if (!refreshToken) {
+      throw new BadRequestException('Refresh token is required');
     }
+
     try {
-      this.authService.logout(body.refresh_token, body.access_token);
+      await this.authService.logout(refreshToken, accessToken);
       return { message: 'Logout successful' };
     } catch (error) {
-      throw new BadRequestException(error.message);
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Unable to logout',
+      );
     }
   }
 
@@ -77,7 +87,6 @@ export class AuthController {
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @Post('refresh')
   async refresh(@Body() body: { refresh_token: string }) {
-    console.log(`refresh token received: ${body.refresh_token}`);
     if (!body?.refresh_token) {
       console.error('Refresh token is required');
       throw new BadRequestException('Refresh token is required');
@@ -121,8 +130,9 @@ export class AuthController {
         isValid: !!user,
       });
     } catch (error) {
-      console.error('Error validating user:', error);
-      if (error.message.includes('Password did not match')) {
+      const message = error instanceof Error ? error.message : '';
+      console.error('Error validating user:', message || 'Unknown error');
+      if (message.includes('Password did not match')) {
         res.status(200).json({
           message: 'Password did not match',
           isValid: false,

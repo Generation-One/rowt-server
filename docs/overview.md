@@ -42,13 +42,14 @@ on a computer they reach the target unfilled. Step by step, with the function be
 **What breaks if it stops.** Merchant QR codes and shared links stop working for anyone without the
 app. Phones that cache the `.well-known` files keep opening the app for a while, but new installs
 and updates cannot verify the domain, so the links stop opening the app too. A new install loses
-the link that brought it whether Rowt is up or not: the store address carries no referrer, and
-`local-app` has no deferred-link handling (searched at `c5b03f6`).
+the link that brought it too: on Android, Rowt puts the restaurant and the invite code into the Play
+Store address (the `rowt-server-link-contract` skill). On an iPhone the link is lost at install
+whether Rowt is up or not, because Apple's store passes nothing on.
 
 **Where it runs.** One instance, with its own PostgreSQL, deployed by Local's deployment tool
 (Radiate, in `G1.Radiate`) on one of Local's servers, behind Traefik. Radiate builds the Docker image
-from this repo's `main` branch. There is no other environment: development and test builds of the
-apps use the same server, with their own paths.
+from this repo's highest version tag (not from `main`). There is no other environment: development and
+test builds of the apps use the same server, with their own paths.
 
 **State.** Live and in use. Local runs it in single-tenant mode (one admin account). The
 multi-tenant and Stripe subscription parts of upstream Rowt are still in the code but unused.

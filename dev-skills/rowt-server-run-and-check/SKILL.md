@@ -41,10 +41,11 @@ The goal is a change you can say you proved. Commands are in [AGENTS.md](../../A
 - `npx tsc --noEmit`, `npm test` and `npm run build` pass on `main`. Lint does not (about 500 old
   errors): run `npx eslint "{src,apps,libs,test}/**/*.ts"` to look, and do not add to the count.
   **`npm run lint` rewrites files** (`--fix`), which turns a small change into a large diff.
-- The 71 tests cover the link and project controllers, the link repository adapter, custom short
-  codes, `parameterSubstitution` and the `.well-known` module. **Nothing covers sign-in, the redirect
-  page (`AppController.getLink`), the clean-up job, or the project and user repositories.** A change
-  there is proved by a test you add or by a local run with `curl`; say which in the pull request.
+- The unit tests cover the page a followed link returns (`AppController.getLink`), sign-in, refresh
+  and sign-out (`src/auth/`), the link and project controllers, the link repository adapter, custom
+  short codes, `parameterSubstitution` and the `.well-known` module. **None covers the clean-up
+  job, or the project and user repositories.** A change there is proved by a test you add or by a
+  local run with `curl`; say which in the pull request.
 - Tests that touch an adapter mock TypeORM. They do not exercise `synchronize` or foreign keys; a
   change to an entity or a delete is only proved against a real Postgres.
 - `npm run test:e2e` starts the whole server on a real PostgreSQL and covers sign-in, projects,

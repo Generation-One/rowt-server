@@ -1,4 +1,9 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
 import { AuthRepositoryPort } from './auth.repository.port';
@@ -23,7 +28,6 @@ export class AuthService {
   }
 
   async login(user: any) {
-    console.log('login:', user);
     try {
       return this.authRepository.login(user);
     } catch (error) {
@@ -33,9 +37,15 @@ export class AuthService {
 
   async logout(refreshToken: string, accessToken: string) {
     try {
-      return this.authRepository.logout(refreshToken, accessToken);
+      return await this.authRepository.logout(refreshToken, accessToken);
     } catch (error) {
-      throw new BadRequestException('Unable to logout: ' + error.message);
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw new BadRequestException(
+        'Unable to logout: ' +
+          (error instanceof Error ? error.message : String(error)),
+      );
     }
   }
 

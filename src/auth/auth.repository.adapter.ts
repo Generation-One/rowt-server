@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -77,7 +78,10 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
           console.log('Created admin user in database');
         }
       } catch (error) {
-        console.error('Failed to setup admin user:', error);
+        console.error(
+          'Failed to setup admin user:',
+          error instanceof Error ? error.message : 'Unknown error',
+        );
       }
     }
   }
@@ -107,14 +111,6 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
           role: 'admin',
           emailVerified: true,
         };
-
-        console.log(
-          'Validating credentials for single-tenant mode',
-          'email:',
-          email,
-          'password:',
-          pass,
-        );
 
         const isMatch = await bcrypt.compare(pass, this.hashedAdminPassword);
         if (isMatch) {
@@ -187,6 +183,10 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
   }
 
   async logout(refreshToken: string, access_token: string): Promise<boolean> {
+    if (typeof refreshToken !== 'string' || !refreshToken.trim()) {
+      throw new BadRequestException('Refresh token is required');
+    }
+
     try {
       const refreshTokenEntity = await this.refreshTokenRepository.findOne({
         where: { token: refreshToken },
@@ -195,15 +195,23 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
         throw new NotFoundException('Refresh token not found');
       }
       await this.refreshTokenRepository.remove(refreshTokenEntity);
-      // Blacklist the access token
-      const blacklistedToken = this.blacklistedTokenRepository.create({
-        token: access_token,
-        expiresAt: getExpirationDate(RowtConfig.accessTokenExpires),
-      });
-      await this.blacklistedTokenRepository.save(blacklistedToken);
+      // Blacklist the access token if provided
+      if (typeof access_token === 'string' && access_token.trim()) {
+        const blacklistedToken = this.blacklistedTokenRepository.create({
+          token: access_token,
+          expiresAt: getExpirationDate(RowtConfig.accessTokenExpires),
+        });
+        await this.blacklistedTokenRepository.save(blacklistedToken);
+      }
       return true;
     } catch (error) {
-      throw new BadRequestException('Unable to logout: ' + error);
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw new BadRequestException(
+        'Unable to logout: ' +
+          (error instanceof Error ? error.message : String(error)),
+      );
     }
   }
 
