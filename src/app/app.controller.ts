@@ -16,6 +16,7 @@ import { Public } from 'src/auth/public.guard';
 import { Throttle } from '@nestjs/throttler';
 import { readHtmlFile } from 'src/utils/readHtmlFile';
 import { getCountry } from 'src/utils/getCountry';
+import { buildPlayReferrer } from 'src/utils/playReferrer';
 import { generateMetaTags } from './app.model';
 import { CreateLinkDTO } from 'src/links/dto/createLink.dto';
 import { WellKnownService } from 'src/well-known/well-known.service';
@@ -105,7 +106,9 @@ export class AppController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  // Behind the reverse proxy all visitors count as one address, so this is the
+  // allowance for everybody together, not for one person.
+  @Throttle({ default: { limit: 600, ttl: 60000 } })
   @Get(':shortCode') // Main redirection logic to the link
   async getLink(
     @Param('shortCode') shortCode: string,
@@ -121,17 +124,11 @@ export class AppController {
         console.error('Link not found:', shortCode);
         return response.status(307).redirect('./error');
       }
-      console.log('link project:', link.project);
-
       if (!link.project) {
         console.error('Link project not found:', shortCode);
         return response.status(307).redirect('./error');
       }
 
-      console.log('All headers:', request.headers);
-      console.log(`language code: ${request.headers['accept-language']}`);
-      console.log(`request timezone: ${request.headers['timezone']}`);
-      console.log(`x-timezone: ${request.headers['x-timezone']}`);
       const timezone =
         request.headers['timezone'] ||
         (request.headers['x-timezone'] as string) ||
@@ -186,6 +183,14 @@ export class AppController {
 
       if (isAndroid && link.project.playstoreId) {
         playStoreUrl = `https://play.google.com/store/apps/details?id=${this.escapeHtml(link.project.playstoreId)}`;
+
+        // Carry the restaurant and the code through the install. This address goes
+        // into the page's script, where HTML entities are not decoded: a plain `&`,
+        // and the value percent-encoded as a whole.
+        const referrer = buildPlayReferrer(queryParams);
+        if (referrer) {
+          playStoreUrl += `&referrer=${encodeURIComponent(referrer)}`;
+        }
       }
 
       // Determine what to do based on URL type and platform

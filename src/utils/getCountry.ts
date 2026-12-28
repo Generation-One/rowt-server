@@ -2863,14 +2863,10 @@ export function getCountry(timezone: string, languageCode: string) {
   }
 
   if (languageCode) {
-    console.log(`languageCode in country finder: ${languageCode}`);
     const countryCode = languageCode.split(',')[0].split('-')[1];
-    console.log(`countryCode: ${countryCode}`);
     if (countryCode && countries[countryCode]) {
-      console.log(`countries[countryCode]: ${countries[countryCode]}`);
       return countries[countryCode];
     }
-    console.log(`no country found for countryCode: ${countryCode}`);
   }
 
   return null;

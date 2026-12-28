@@ -41,8 +41,8 @@ check that runs and the function that does it.
   testing and rewriting of the error handling), so the `class-validator` decorators in the DTOs are
   documentation. Existing checks: short-code reserved words (`LinkService.createLink`), `.well-known`
   rules (`WellKnownService`), the template rules in `parameterSubstitution`.
-- **Do not log request bodies or headers** in new code; the redirect page and sign-in already log
-  more than they should, and the log is where support looks first.
+- **Do not log request bodies or headers** in new code; sign-in already logs more than it should,
+  and the log is where support looks first.
 
 ## Entities and tables
 

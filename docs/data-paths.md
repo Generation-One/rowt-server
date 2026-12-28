@@ -67,7 +67,7 @@ A dash means the code does no further check.
 
 | Route | Sign-in needed | Other check (function) | Notes |
 |---|---|---|---|
-| `GET /:shortCode` | no (`@Public`, `app.controller.ts:107`) | — | 10 a minute per client address (line 108). Logs a visit |
+| `GET /:shortCode` | no (`@Public` on `AppController.getLink`) | — | 600 a minute, shared by all visitors behind a reverse proxy (technical.md, "The API"). Logs a visit |
 | `GET /.well-known/:filename` | no | serves only files with `enabled = true` (`findEnabledByFilename`, `well-known.repository.adapter.ts:53`) | 100 a minute |
 | `POST /link` (create) | no (`@Public`, `link.controller.ts:23`) | `ProjectService.authorize(projectId, apiKey)` (line 34); reserved short codes refused (`LinkService.createLink`, `link.service.ts:27`) | Answers with the new link as plain text, and an error also as plain text with status 201 (line 56) |
 | `PUT /link/:id`, `DELETE /link/:id` | no (`@Public`, lines 97 and 176) | the link is found by its code, then `authorize(<that link's project id>, <apiKey from the body>)` (lines 119 and 198) | A link's code is public (it is in the URL) |
@@ -102,11 +102,14 @@ or a hub address is. What the app does with the address is decided in the app (s
    and `c`; the hub's links carry `k` and `e` and the app's invitations `c` and `k`, so on a computer
    each reaches the unfilled target (**ran**, the function called with that template: "Missing
    required parameters"; the live template was not checked).
-4. Store or target (`app.controller.ts:166` to `:205`): an `http(s)` target on a phone whose project
+4. Store or target (`app.controller.ts`, `getLink`): an `http(s)` target on a phone whose project
    has the store id goes straight to the App Store or Play Store (**ran** for an iPhone and an
    Android user agent); anything else tries the app scheme, then falls back after 1 to 2 seconds.
    A project with no `ios_scheme` or `android_scheme` set turns a custom-scheme link into text
-   starting `null` (**ran**).
+   starting `null` (**ran**). The Play Store address of a customer link also carries the restaurant
+   and the invite code in `referrer` (`src/utils/playReferrer.ts`; **read**, the table and a worked
+   example are in the `rowt-server-link-contract` skill). The server's log gets no request headers
+   and no visitor's address (**read**).
 
 Normally, opening a link with the app installed does not reach this code: the phone opens the app
 itself because the app's declared domain and path match (section 3; **read**, not tried on a phone).

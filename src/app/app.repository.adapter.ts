@@ -249,7 +249,6 @@ export class AppRepositoryAdapter implements AppRepositoryPort {
       }
 
       console.log('Interaction logging for:', data.shortCode);
-      console.log(`Redirecting user in ${data.country} from ${data.referer}`);
 
       const userEnv = parseUserAgent(data.userAgent as string);
 
