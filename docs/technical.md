@@ -189,8 +189,9 @@ npx eslint "{src,apps,libs,test}/**/*.ts"   # lint without changing files
 | lint, as above | **fails: about 500 errors**, mostly Prettier formatting and unsafe-`any` rules; the count is about the same as before the upgrade |
 
 `npm run lint` runs ESLint **with `--fix`**, so it rewrites files; use the command above to look
-only. The unit tests cover the page a followed link returns, the link and project controllers, the
-link repository, custom short codes, parameter substitution and the `.well-known` module. The e2e suite (`test/api.e2e-spec.ts`)
+only. The unit tests cover the page a followed link returns, sign-in, refresh and sign-out, the
+link and project controllers, the link repository, custom short codes, parameter substitution and
+the `.well-known` module. The e2e suite (`test/api.e2e-spec.ts`)
 starts the whole server on a real PostgreSQL and checks sign-in, projects, creating, following,
 editing and deleting links (on a computer and on an Android phone), `.well-known` files and token
 refresh. It fills and changes the database it is given, so it has no default: it stops with a

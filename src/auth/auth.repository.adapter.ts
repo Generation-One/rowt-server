@@ -78,7 +78,10 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
           console.log('Created admin user in database');
         }
       } catch (error) {
-        console.error('Failed to setup admin user:', error);
+        console.error(
+          'Failed to setup admin user:',
+          error instanceof Error ? error.message : 'Unknown error',
+        );
       }
     }
   }
@@ -108,14 +111,6 @@ export class AuthRepositoryAdapter implements AuthRepositoryPort {
           role: 'admin',
           emailVerified: true,
         };
-
-        console.log(
-          'Validating credentials for single-tenant mode',
-          'email:',
-          email,
-          'password:',
-          pass,
-        );
 
         const isMatch = await bcrypt.compare(pass, this.hashedAdminPassword);
         if (isMatch) {
